@@ -20,6 +20,7 @@ from .models import (
     Empresa,
     EstadoActivo,
     OpcionAtributoActivo,
+    Pais,
     TipoActivo,
     TipoActivoAtributo,
     TipoEventoActivo,
@@ -519,3 +520,19 @@ class TipoActivoAtributoAdmin(admin.ModelAdmin):
                 "obligatorio": obj.obligatorio,
             },
         )
+
+
+@admin.register(Pais)
+class PaisAdmin(admin.ModelAdmin):
+    list_display = (
+        "codigo",
+        "nombre",
+        "moneda_codigo",
+        "moneda_simbolo",
+        "longitud_documento_persona",
+        "longitud_ruc",
+        "vida_util_meses",
+        "activo",
+    )
+    list_filter = ("activo",)
+    search_fields = ("codigo", "nombre", "moneda_codigo")
