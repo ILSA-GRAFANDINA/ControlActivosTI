@@ -17,6 +17,17 @@ class PerfilUsuario(models.Model):
         on_delete=models.CASCADE,
         related_name="perfil",
     )
+    pais = models.ForeignKey(
+        "catalogos.Pais",
+        on_delete=models.PROTECT,
+        related_name="usuarios",
+        null=True,
+        blank=True,
+    )
+    es_visor_global = models.BooleanField(
+        default=False,
+        help_text="Permite visualizar en modo solo lectura la información de todos los países.",
+    )
     foto = models.ImageField(upload_to=ruta_foto_perfil, blank=True, null=True)
     telefono = models.CharField(max_length=30, blank=True)
     cargo_visible = models.CharField(max_length=120, blank=True)
