@@ -211,6 +211,16 @@ class Activo(models.Model):
         return self.modalidad_tenencia == self.ModalidadTenencia.ARRENDADO
 
     @property
+    def moneda_simbolo(self):
+        pais = getattr(self.empresa, "pais", None) if self.empresa_id else None
+        return pais.moneda_simbolo if pais else "$"
+
+    @property
+    def moneda_codigo(self):
+        pais = getattr(self.empresa, "pais", None) if self.empresa_id else None
+        return pais.moneda_codigo if pais else "USD"
+
+    @property
     def etiqueta_tenencia(self):
         if not self.es_arrendado:
             return self.get_modalidad_tenencia_display()

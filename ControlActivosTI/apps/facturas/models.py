@@ -91,6 +91,16 @@ class FacturaCompra(models.Model):
             return 0
         return round((1 - self.tamano_almacenado / self.tamano_original) * 100, 1)
 
+    @property
+    def moneda_simbolo(self):
+        pais = getattr(self.empresa, "pais", None) if self.empresa_id else None
+        return pais.moneda_simbolo if pais else "$"
+
+    @property
+    def moneda_codigo(self):
+        pais = getattr(self.empresa, "pais", None) if self.empresa_id else None
+        return pais.moneda_codigo if pais else "USD"
+
     def clean(self):
         super().clean()
         self.numero_factura = normalizar_numero_factura(self.numero_factura)
