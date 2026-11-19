@@ -1,6 +1,7 @@
 from django import forms
 from django.db.models import Q
 
+from apps.accounts.scope import filter_by_pais
 from apps.catalogos.models import Area, Cargo, CentroCosto, Empresa, Ubicacion
 
 from .models import Colaborador
@@ -42,7 +43,8 @@ class ColaboradorForm(forms.ModelForm):
             "observaciones": forms.Textarea(attrs={"rows": 4}),
         }
 
-    def __init__(self, *args, **kwargs):
+    def __init__(self, *args, user=None, **kwargs):
+        self.user = user
         super().__init__(*args, **kwargs)
         instance = self.instance if self.instance and self.instance.pk else None
 
@@ -53,15 +55,27 @@ class ColaboradorForm(forms.ModelForm):
                 filtro |= Q(pk=actual_id)
             return model.objects.filter(filtro)
 
-        self.fields["empresa"].queryset = activos_o_actuales(Empresa, "empresa").order_by("nombre")
-        self.fields["cargo"].queryset = activos_o_actuales(Cargo, "cargo").order_by("nombre")
-        self.fields["area"].queryset = activos_o_actuales(Area, "area").order_by("nombre")
-        self.fields["ubicacion"].queryset = activos_o_actuales(Ubicacion, "ubicacion").order_by(
-            "nombre"
+        self.fields["empresa"].queryset = filter_by_pais(
+            activos_o_actuales(Empresa, "empresa").order_by("nombre"),
+            user,
+            "pais",
         )
-        self.fields["centro_costo"].queryset = activos_o_actuales(
-            CentroCosto, "centro_costo"
-        ).order_by("codigo")
+        self.fields["cargo"].queryset = activos_o_actuales(Cargo, "cargo").order_by("nombre")
+        self.fields["area"].queryset = filter_by_pais(
+            activos_o_actuales(Area, "area").order_by("nombre"),
+            user,
+            "pais",
+        )
+        self.fields["ubicacion"].queryset = filter_by_pais(
+            activos_o_actuales(Ubicacion, "ubicacion").order_by("nombre"),
+            user,
+            "pais",
+        )
+        self.fields["centro_costo"].queryset = filter_by_pais(
+            activos_o_actuales(CentroCosto, "centro_costo").order_by("codigo"),
+            user,
+            "empresa__pais",
+        )
         self.fields["estado"].initial = Colaborador.EstadoColaborador.ACTIVO
 
         etiquetas = {
@@ -97,9 +111,13 @@ class CentroCostoRapidoForm(forms.ModelForm):
         model = CentroCosto
         fields = ["codigo", "nombre", "empresa", "descripcion"]
 
-    def __init__(self, *args, **kwargs):
+    def __init__(self, *args, user=None, **kwargs):
         super().__init__(*args, **kwargs)
-        self.fields["empresa"].queryset = Empresa.objects.filter(activo=True).order_by("nombre")
+        self.fields["empresa"].queryset = filter_by_pais(
+            Empresa.objects.filter(activo=True).order_by("nombre"),
+            user,
+            "pais",
+        )
 
     def clean_codigo(self):
         return self.cleaned_data["codigo"].strip().upper()

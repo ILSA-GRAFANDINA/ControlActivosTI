@@ -9,6 +9,12 @@ from django.utils.dateparse import parse_date
 from django.views import View
 from django.views.generic import CreateView, DetailView, ListView, UpdateView
 
+from apps.accounts.scope import (
+    PaisScopeMixin,
+    ReadOnlyGlobalGuardMixin,
+    filter_by_pais,
+    get_user_pais,
+)
 from apps.activos.models import FotoActivo
 from apps.asignaciones.models import Asignacion, AsignacionDetalle
 from apps.catalogos.models import Area, Cargo, Empresa, Ubicacion
@@ -240,17 +246,19 @@ class ColaboradorListView(LoginRequiredMixin, ListView):
 
     def get_queryset(self):
         filtros = self.get_active_filters()
-        queryset = Colaborador.objects.select_related(
-            "empresa", "area", "cargo", "ubicacion"
-        ).annotate(
-            activos_asignados_count=Count(
-                "asignaciones__detalles",
-                filter=Q(
-                    asignaciones__estado_asignacion__in=ASIGNACIONES_ABIERTAS,
-                    asignaciones__detalles__activa=True,
-                ),
-                distinct=True,
-            )
+        queryset = filter_by_pais(
+            Colaborador.objects.select_related("empresa", "area", "cargo", "ubicacion").annotate(
+                activos_asignados_count=Count(
+                    "asignaciones__detalles",
+                    filter=Q(
+                        asignaciones__estado_asignacion__in=ASIGNACIONES_ABIERTAS,
+                        asignaciones__detalles__activa=True,
+                    ),
+                    distinct=True,
+                )
+            ),
+            self.request.user,
+            "empresa__pais",
         )
 
         busqueda = filtros["q"]
@@ -339,10 +347,22 @@ class ColaboradorListView(LoginRequiredMixin, ListView):
         context["ordenes_disponibles"] = self.ORDENES_CHOICES
         context["estados_colaborador"] = Colaborador.EstadoColaborador.choices
         context["activos_filtro"] = self.ACTIVOS_FILTRO
-        context["empresas"] = Empresa.objects.filter(activo=True).order_by("nombre")
-        context["areas"] = Area.objects.filter(activo=True).order_by("nombre")
+        context["empresas"] = filter_by_pais(
+            Empresa.objects.filter(activo=True).order_by("nombre"),
+            self.request.user,
+            "pais",
+        )
+        context["areas"] = filter_by_pais(
+            Area.objects.filter(activo=True).order_by("nombre"),
+            self.request.user,
+            "pais",
+        )
         context["cargos"] = Cargo.objects.filter(activo=True).order_by("nombre")
-        context["ubicaciones"] = Ubicacion.objects.filter(activo=True).order_by("nombre")
+        context["ubicaciones"] = filter_by_pais(
+            Ubicacion.objects.filter(activo=True).order_by("nombre"),
+            self.request.user,
+            "pais",
+        )
         context["cantidad_filtros_activos"] = (
             bool(filtros["q"])
             + len(filtros["estado"])
@@ -365,11 +385,16 @@ class ColaboradorListView(LoginRequiredMixin, ListView):
         return context
 
 
-class ColaboradorCreateView(LoginRequiredMixin, CreateView):
+class ColaboradorCreateView(LoginRequiredMixin, ReadOnlyGlobalGuardMixin, CreateView):
     model = Colaborador
     form_class = ColaboradorForm
     template_name = "colaboradores/formulario.html"
     success_url = reverse_lazy("colaboradores:lista")
+
+    def get_form_kwargs(self):
+        kwargs = super().get_form_kwargs()
+        kwargs["user"] = self.request.user
+        return kwargs
 
     def form_valid(self, form):
         self.object = form.save()
@@ -380,7 +405,7 @@ class ColaboradorCreateView(LoginRequiredMixin, CreateView):
         return HttpResponseRedirect(self.get_success_url())
 
 
-class ColaboradorCatalogoRapidoCreateView(LoginRequiredMixin, View):
+class ColaboradorCatalogoRapidoCreateView(LoginRequiredMixin, ReadOnlyGlobalGuardMixin, View):
     def post(self, request, *args, **kwargs):
         catalogo = request.POST.get("catalogo", "").strip()
         form_class = get_catalogo_rapido_form(catalogo)
@@ -390,7 +415,10 @@ class ColaboradorCatalogoRapidoCreateView(LoginRequiredMixin, View):
                 status=400,
             )
 
-        form = form_class(request.POST)
+        form_kwargs = {}
+        if catalogo == "centro_costo":
+            form_kwargs["user"] = request.user
+        form = form_class(request.POST, **form_kwargs)
         if not form.is_valid():
             return JsonResponse(
                 {
@@ -403,7 +431,10 @@ class ColaboradorCatalogoRapidoCreateView(LoginRequiredMixin, View):
                 status=400,
             )
 
-        instance = form.save()
+        instance = form.save(commit=False)
+        if hasattr(instance, "pais_id") and instance.pais_id is None:
+            instance.pais = get_user_pais(request.user)
+        instance.save()
         return JsonResponse(
             {
                 "ok": True,
@@ -416,10 +447,17 @@ class ColaboradorCatalogoRapidoCreateView(LoginRequiredMixin, View):
         )
 
 
-class ColaboradorUpdateView(LoginRequiredMixin, UpdateView):
+class ColaboradorUpdateView(
+    LoginRequiredMixin, ReadOnlyGlobalGuardMixin, PaisScopeMixin, UpdateView
+):
     model = Colaborador
     form_class = ColaboradorForm
     template_name = "colaboradores/formulario.html"
+
+    def get_form_kwargs(self):
+        kwargs = super().get_form_kwargs()
+        kwargs["user"] = self.request.user
+        return kwargs
 
     def form_valid(self, form):
         response = super().form_valid(form)
@@ -464,9 +502,13 @@ class ColaboradorDetailView(LoginRequiredMixin, DetailView):
             .order_by("-fecha_asignacion", "-id")
         )
 
-        return Colaborador.objects.select_related(
-            "empresa", "area", "cargo", "ubicacion", "centro_costo"
-        ).prefetch_related(Prefetch("asignaciones", queryset=asignaciones_qs))
+        return filter_by_pais(
+            Colaborador.objects.select_related(
+                "empresa", "area", "cargo", "ubicacion", "centro_costo"
+            ).prefetch_related(Prefetch("asignaciones", queryset=asignaciones_qs)),
+            self.request.user,
+            "empresa__pais",
+        )
 
     def get_context_data(self, **kwargs):
         context = super().get_context_data(**kwargs)
