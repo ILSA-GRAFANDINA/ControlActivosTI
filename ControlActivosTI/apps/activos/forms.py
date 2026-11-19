@@ -5,6 +5,7 @@ from django.core.exceptions import ValidationError
 from django.db.models import Q
 from django.forms import modelformset_factory
 
+from apps.accounts.scope import filter_by_pais
 from apps.catalogos.models import (
     AtributoActivo,
     EstadoActivo,
@@ -213,6 +214,13 @@ class ActivoAdminForm(forms.ModelForm):
                     "El tipo se conserva porque este activo se esta creando a partir de otro."
                 )
 
+        if "empresa" in self.fields:
+            self.fields["empresa"].queryset = filter_by_pais(
+                self.fields["empresa"].queryset,
+                self.usuario,
+                "pais",
+            )
+
         if "ubicacion_fisica" in self.fields:
             ubicacion_actual_id = (
                 self.instance.ubicacion_fisica_id
@@ -222,9 +230,11 @@ class ActivoAdminForm(forms.ModelForm):
             filtro_ubicacion = Q(activo=True)
             if ubicacion_actual_id:
                 filtro_ubicacion |= Q(pk=ubicacion_actual_id)
-            self.fields["ubicacion_fisica"].queryset = UbicacionFisicaActivo.objects.filter(
-                filtro_ubicacion
-            ).order_by("nombre")
+            self.fields["ubicacion_fisica"].queryset = filter_by_pais(
+                UbicacionFisicaActivo.objects.filter(filtro_ubicacion).order_by("nombre"),
+                self.usuario,
+                "pais",
+            )
             self.fields[
                 "ubicacion_fisica"
             ].help_text = "Ubicacion fisica real del activo dentro de la empresa."
@@ -238,8 +248,10 @@ class ActivoAdminForm(forms.ModelForm):
             filtro = Q(activo=True)
             if proveedor_actual_id:
                 filtro |= Q(pk=proveedor_actual_id)
-            self.fields["proveedor"].queryset = Proveedor.objects.filter(filtro).order_by(
-                "razon_social"
+            self.fields["proveedor"].queryset = filter_by_pais(
+                Proveedor.objects.filter(filtro).order_by("razon_social"),
+                self.usuario,
+                "pais_operacion",
             )
             self.fields["proveedor"].required = False
             self.fields[
@@ -255,9 +267,11 @@ class ActivoAdminForm(forms.ModelForm):
             filtro = Q(activo=True)
             if propietario_actual_id:
                 filtro |= Q(pk=propietario_actual_id)
-            self.fields["proveedor_propietario"].queryset = Proveedor.objects.filter(
-                filtro
-            ).order_by("razon_social")
+            self.fields["proveedor_propietario"].queryset = filter_by_pais(
+                Proveedor.objects.filter(filtro).order_by("razon_social"),
+                self.usuario,
+                "pais_operacion",
+            )
             self.fields["proveedor_propietario"].required = False
             self.fields[
                 "proveedor_propietario"
@@ -286,8 +300,10 @@ class ActivoAdminForm(forms.ModelForm):
             filtro_factura = Q(activa=True)
             if factura_actual_id:
                 filtro_factura |= Q(pk=factura_actual_id)
-            facturas = FacturaCompra.objects.filter(filtro_factura).select_related(
-                "proveedor", "empresa"
+            facturas = filter_by_pais(
+                FacturaCompra.objects.filter(filtro_factura).select_related("proveedor", "empresa"),
+                self.usuario,
+                "empresa__pais",
             )
             if str(proveedor_id or "").isdigit():
                 facturas = facturas.filter(proveedor_id=proveedor_id)

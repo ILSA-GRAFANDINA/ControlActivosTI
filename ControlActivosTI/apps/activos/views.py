@@ -13,6 +13,7 @@ from django.utils import timezone
 from django.views import View
 from django.views.generic import CreateView, DetailView, ListView, TemplateView
 
+from apps.accounts.scope import ReadOnlyGlobalGuardMixin, filter_by_pais
 from apps.asignaciones.models import AsignacionDetalle
 from apps.auditoria.models import RegistroAuditoria
 from apps.auditoria.services import registrar_evento
@@ -123,7 +124,7 @@ class ActivoFilterMixin:
         }
 
     def get_filtered_queryset(self):
-        queryset = (
+        queryset = filter_by_pais(
             Activo.objects.select_related(
                 "tipo_activo",
                 "estado_activo",
@@ -138,7 +139,9 @@ class ActivoFilterMixin:
                 "valores_atributos__atributo",
                 "valores_atributos__valor_opcion",
             )
-            .order_by("tipo_activo__nombre", "codigo")
+            .order_by("tipo_activo__nombre", "codigo"),
+            self.request.user,
+            "empresa__pais",
         )
 
         busqueda = self.get_filter_value("q")
@@ -308,15 +311,31 @@ class ActivoFilterMixin:
             ),
             "estados_activo": EstadoActivo.objects.filter(activo=True).order_by("nombre"),
             "tipos_activo": TipoActivo.objects.filter(activo=True).order_by("nombre"),
-            "empresas_activo": Empresa.objects.filter(activo=True).order_by("nombre"),
-            "ubicaciones_fisicas_activo": UbicacionFisicaActivo.objects.filter(
-                activo=True
-            ).order_by("nombre"),
-            "proveedores": Proveedor.objects.order_by("razon_social"),
+            "empresas_activo": filter_by_pais(
+                Empresa.objects.filter(activo=True).order_by("nombre"),
+                self.request.user,
+                "pais",
+            ),
+            "ubicaciones_fisicas_activo": filter_by_pais(
+                UbicacionFisicaActivo.objects.filter(activo=True).order_by("nombre"),
+                self.request.user,
+                "pais",
+            ),
+            "proveedores": filter_by_pais(
+                Proveedor.objects.order_by("razon_social"),
+                self.request.user,
+                "pais_operacion",
+            ),
             "modalidades_tenencia": Activo.ModalidadTenencia.choices,
-            "proveedores_propietarios": Proveedor.objects.order_by("razon_social"),
-            "facturas_compra": FacturaCompra.objects.select_related("proveedor").order_by(
-                "-fecha_emision"
+            "proveedores_propietarios": filter_by_pais(
+                Proveedor.objects.order_by("razon_social"),
+                self.request.user,
+                "pais_operacion",
+            ),
+            "facturas_compra": filter_by_pais(
+                FacturaCompra.objects.select_related("proveedor").order_by("-fecha_emision"),
+                self.request.user,
+                "empresa__pais",
             ),
         }
 
@@ -586,7 +605,7 @@ class ActivoExportView(LoginRequiredMixin, ActivoFilterMixin, TemplateView):
         return response
 
 
-class ActivoCreateView(LoginRequiredMixin, CreateView):
+class ActivoCreateView(LoginRequiredMixin, ReadOnlyGlobalGuardMixin, CreateView):
     model = Activo
     form_class = ActivoAdminForm
     template_name = "activos/formulario.html"
@@ -606,16 +625,19 @@ class ActivoCreateView(LoginRequiredMixin, CreateView):
             return None
 
         return (
-            Activo.objects.select_related(
-                "tipo_activo",
-                "estado_activo",
-                "empresa",
-                "ubicacion_fisica",
-                "proveedor",
-                "proveedor_propietario",
-                "factura_compra",
+            filter_by_pais(
+                Activo.objects.select_related(
+                    "tipo_activo",
+                    "estado_activo",
+                    "empresa",
+                    "ubicacion_fisica",
+                    "proveedor",
+                    "proveedor_propietario",
+                    "factura_compra",
+                ).prefetch_related("fotos"),
+                self.request.user,
+                "empresa__pais",
             )
-            .prefetch_related("fotos")
             .filter(pk=raw_pk)
             .first()
         )
@@ -631,16 +653,21 @@ class ActivoCreateView(LoginRequiredMixin, CreateView):
         if not raw_pk.isdigit():
             return None
         return (
-            Activo.objects.select_related(
-                "tipo_activo",
-                "estado_activo",
-                "empresa",
-                "ubicacion_fisica",
-                "proveedor",
-                "proveedor_propietario",
-                "factura_compra",
+            filter_by_pais(
+                Activo.objects.select_related(
+                    "tipo_activo",
+                    "estado_activo",
+                    "empresa",
+                    "ubicacion_fisica",
+                    "proveedor",
+                    "proveedor_propietario",
+                    "factura_compra",
+                ).prefetch_related(
+                    "valores_atributos__atributo", "valores_atributos__valor_opcion"
+                ),
+                self.request.user,
+                "empresa__pais",
             )
-            .prefetch_related("valores_atributos__atributo", "valores_atributos__valor_opcion")
             .filter(pk=raw_pk)
             .first()
         )
@@ -941,14 +968,14 @@ class FacturasProveedorJsonView(LoginRequiredMixin, View):
         if not proveedor_ids:
             return JsonResponse({"facturas": []})
 
-        facturas = (
+        facturas = filter_by_pais(
             FacturaCompra.objects.filter(
                 Q(activa=True) | Q(pk__in=factura_ids),
                 proveedor_id__in=proveedor_ids,
-            )
-            .select_related("proveedor", "empresa")
-            .order_by("-fecha_emision", "numero_factura")
-        )
+            ).select_related("proveedor", "empresa"),
+            request.user,
+            "empresa__pais",
+        ).order_by("-fecha_emision", "numero_factura")
         return JsonResponse(
             {
                 "facturas": [
@@ -973,16 +1000,20 @@ class ActivoDetailView(LoginRequiredMixin, DetailView):
     context_object_name = "activo"
 
     def get_queryset(self):
-        return Activo.objects.select_related(
-            "tipo_activo",
-            "estado_activo",
-            "empresa",
-            "ubicacion_fisica",
-            "proveedor",
-            "proveedor_propietario",
-            "factura_compra",
-            "factura_compra__proveedor",
-            "factura_compra__empresa",
+        return filter_by_pais(
+            Activo.objects.select_related(
+                "tipo_activo",
+                "estado_activo",
+                "empresa",
+                "ubicacion_fisica",
+                "proveedor",
+                "proveedor_propietario",
+                "factura_compra",
+                "factura_compra__proveedor",
+                "factura_compra__empresa",
+            ),
+            self.request.user,
+            "empresa__pais",
         ).prefetch_related(
             Prefetch(
                 "valores_atributos",
@@ -1048,7 +1079,9 @@ class ActivoDetailView(LoginRequiredMixin, DetailView):
         return context
 
 
-class ActivoVigenciaView(LoginRequiredMixin, PermissionRequiredMixin, View):
+class ActivoVigenciaView(
+    LoginRequiredMixin, ReadOnlyGlobalGuardMixin, PermissionRequiredMixin, View
+):
     permission_required = "activos.change_activo"
     raise_exception = True
     template_name = "activos/confirmar_vigencia.html"
@@ -1062,7 +1095,11 @@ class ActivoVigenciaView(LoginRequiredMixin, PermissionRequiredMixin, View):
 
     def _get_activo(self):
         return get_object_or_404(
-            Activo.objects.select_related("tipo_activo", "estado_activo"),
+            filter_by_pais(
+                Activo.objects.select_related("tipo_activo", "estado_activo"),
+                self.request.user,
+                "empresa__pais",
+            ),
             pk=self.kwargs["pk"],
         )
 
@@ -1096,7 +1133,13 @@ class ActivoVigenciaView(LoginRequiredMixin, PermissionRequiredMixin, View):
     def post(self, request, *args, **kwargs):
         with transaction.atomic():
             activo = get_object_or_404(
-                Activo.objects.select_for_update().select_related("tipo_activo", "estado_activo"),
+                filter_by_pais(
+                    Activo.objects.select_for_update().select_related(
+                        "tipo_activo", "estado_activo"
+                    ),
+                    request.user,
+                    "empresa__pais",
+                ),
                 pk=self.kwargs["pk"],
             )
             estado_anterior = activo.activo
