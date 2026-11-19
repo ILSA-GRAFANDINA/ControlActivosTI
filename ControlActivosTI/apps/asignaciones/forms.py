@@ -6,6 +6,7 @@ from django.db import transaction
 from django.forms import inlineformset_factory
 from django.utils import timezone
 
+from apps.accounts.scope import filter_by_pais
 from apps.activos.models import Activo
 from apps.catalogos.models import EstadoActivo
 from apps.colaboradores.models import Colaborador
@@ -41,7 +42,7 @@ TEXTAREA_CLASS = (
 )
 
 
-def get_activos_asignables_queryset():
+def get_activos_asignables_queryset(user=None):
     queryset = (
         Activo.objects.select_related(
             "tipo_activo",
@@ -54,7 +55,7 @@ def get_activos_asignables_queryset():
         .prefetch_related("valores_atributos__atributo", "valores_atributos__valor_opcion")
         .order_by("codigo")
     )
-    return queryset
+    return filter_by_pais(queryset, user, "empresa__pais")
 
 
 class ActivoSelectMultiple(forms.SelectMultiple):
@@ -243,9 +244,9 @@ class AsignacionCreateForm(forms.ModelForm):
             "observaciones_entrega": forms.Textarea(attrs={"rows": 3}),
         }
 
-    def __init__(self, *args, **kwargs):
+    def __init__(self, *args, user=None, **kwargs):
         super().__init__(*args, **kwargs)
-        self.fields["colaborador"].queryset = (
+        self.fields["colaborador"].queryset = filter_by_pais(
             Colaborador.objects.select_related(
                 "area",
                 "cargo",
@@ -255,9 +256,11 @@ class AsignacionCreateForm(forms.ModelForm):
                 "ubicacion",
             )
             .filter(estado=Colaborador.EstadoColaborador.ACTIVO)
-            .order_by("apellidos", "nombres")
+            .order_by("apellidos", "nombres"),
+            user,
+            "empresa__pais",
         )
-        self.fields["activos"].queryset = get_activos_asignables_queryset()
+        self.fields["activos"].queryset = get_activos_asignables_queryset(user=user)
         self.fields["fecha_asignacion"].initial = timezone.localdate()
 
         for name, field in self.fields.items():

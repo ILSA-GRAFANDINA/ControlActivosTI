@@ -8,6 +8,7 @@ from django.http import FileResponse, Http404, JsonResponse
 from django.views import View
 from django.views.generic import TemplateView
 
+from apps.accounts.scope import filter_by_pais
 from apps.activos.models import Activo
 from apps.asignaciones.models import Asignacion, AsignacionDetalle
 from apps.colaboradores.models import Colaborador
@@ -67,7 +68,9 @@ class ProtectedImageView(LoginRequiredMixin, View):
     def get_context_data(self, **kwargs):
         context = super().get_context_data(**kwargs)
 
-        activos_vigentes = Activo.objects.filter(activo=True)
+        activos_vigentes = filter_by_pais(
+            Activo.objects.filter(activo=True), self.request.user, "empresa__pais"
+        )
         activos_propios_vigentes = activos_vigentes.filter(
             modalidad_tenencia=Activo.ModalidadTenencia.PROPIO
         )
@@ -75,11 +78,17 @@ class ProtectedImageView(LoginRequiredMixin, View):
         total_activos_arrendados = activos_vigentes.filter(
             modalidad_tenencia=Activo.ModalidadTenencia.ARRENDADO
         ).count()
-        total_colaboradores = Colaborador.objects.count()
-        total_colaboradores_activos = Colaborador.objects.filter(
+        colaboradores_qs = filter_by_pais(
+            Colaborador.objects.all(), self.request.user, "empresa__pais"
+        )
+        asignaciones_qs = filter_by_pais(
+            Asignacion.objects.all(), self.request.user, "colaborador__empresa__pais"
+        )
+        total_colaboradores = colaboradores_qs.count()
+        total_colaboradores_activos = colaboradores_qs.filter(
             estado=Colaborador.EstadoColaborador.ACTIVO
         ).count()
-        asignaciones_activas = Asignacion.objects.filter(
+        asignaciones_activas = asignaciones_qs.filter(
             estado_asignacion__in=ASIGNACIONES_ABIERTAS
         ).count()
         activos_disponibles = activos_vigentes.filter(ESTADO_ASIGNABLE_Q).count()
@@ -108,10 +117,14 @@ class ProtectedImageView(LoginRequiredMixin, View):
             .order_by("tipo_activo__nombre")
         )
         activos_por_ceco = list(
-            AsignacionDetalle.objects.filter(
-                activa=True,
-                asignacion__estado_asignacion__in=ASIGNACIONES_ABIERTAS,
-                activo__activo=True,
+            filter_by_pais(
+                AsignacionDetalle.objects.filter(
+                    activa=True,
+                    asignacion__estado_asignacion__in=ASIGNACIONES_ABIERTAS,
+                    activo__activo=True,
+                ),
+                self.request.user,
+                "activo__empresa__pais",
             )
             .values(
                 "asignacion__centro_costo__codigo",
@@ -127,7 +140,7 @@ class ProtectedImageView(LoginRequiredMixin, View):
         )
 
         ultimas_asignaciones = (
-            Asignacion.objects.select_related(
+            asignaciones_qs.select_related(
                 "colaborador",
                 "usuario_responsable",
             )

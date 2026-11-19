@@ -10,6 +10,7 @@ from django.urls import reverse, reverse_lazy
 from django.utils.dateparse import parse_date
 from django.views.generic import CreateView, DetailView, ListView, UpdateView
 
+from apps.accounts.scope import ReadOnlyGlobalGuardMixin, filter_by_pais
 from apps.actas.services import generar_o_actualizar_acta, generar_o_actualizar_actas_devolucion
 from apps.catalogos.models import Empresa, EstadoActivo, TipoActivo
 from apps.facturas.models import FacturaCompra
@@ -180,21 +181,25 @@ class AsignacionListView(LoginRequiredMixin, ListView):
 
     def get_queryset(self):
         filtros = self.get_active_filters()
-        queryset = Asignacion.objects.select_related(
-            "colaborador",
-            "centro_costo",
-            "usuario_responsable",
-            "usuario_recepcion",
-        ).prefetch_related(
-            "actas",
-            "evidencias",
-            "devoluciones__actas",
-            "devoluciones__evidencias",
-            "devoluciones__usuario_recepcion",
-            "devoluciones__detalles__detalle_asignacion__activo__tipo_activo",
-            "devoluciones__detalles__estado_activo_devolucion",
-            "detalles__activo__tipo_activo",
-            "detalles__activo__estado_activo",
+        queryset = filter_by_pais(
+            Asignacion.objects.select_related(
+                "colaborador",
+                "centro_costo",
+                "usuario_responsable",
+                "usuario_recepcion",
+            ).prefetch_related(
+                "actas",
+                "evidencias",
+                "devoluciones__actas",
+                "devoluciones__evidencias",
+                "devoluciones__usuario_recepcion",
+                "devoluciones__detalles__detalle_asignacion__activo__tipo_activo",
+                "devoluciones__detalles__estado_activo_devolucion",
+                "detalles__activo__tipo_activo",
+                "detalles__activo__estado_activo",
+            ),
+            self.request.user,
+            "colaborador__empresa__pais",
         )
 
         busqueda = filtros["q"]
@@ -272,26 +277,30 @@ class AsignacionDetailView(LoginRequiredMixin, DetailView):
     context_object_name = "asignacion"
 
     def get_queryset(self):
-        return Asignacion.objects.select_related(
-            "colaborador",
-            "colaborador__empresa",
-            "colaborador__area",
-            "colaborador__cargo",
-            "colaborador__ubicacion",
-            "centro_costo",
-            "usuario_responsable",
-            "usuario_recepcion",
-        ).prefetch_related(
-            "actas",
-            "evidencias",
-            "devoluciones__actas",
-            "devoluciones__evidencias",
-            "devoluciones__usuario_recepcion",
-            "devoluciones__detalles__detalle_asignacion__activo__tipo_activo",
-            "devoluciones__detalles__estado_activo_devolucion",
-            "detalles__activo__tipo_activo",
-            "detalles__activo__estado_activo",
-            "detalles__activo__fotos",
+        return filter_by_pais(
+            Asignacion.objects.select_related(
+                "colaborador",
+                "colaborador__empresa",
+                "colaborador__area",
+                "colaborador__cargo",
+                "colaborador__ubicacion",
+                "centro_costo",
+                "usuario_responsable",
+                "usuario_recepcion",
+            ).prefetch_related(
+                "actas",
+                "evidencias",
+                "devoluciones__actas",
+                "devoluciones__evidencias",
+                "devoluciones__usuario_recepcion",
+                "devoluciones__detalles__detalle_asignacion__activo__tipo_activo",
+                "devoluciones__detalles__estado_activo_devolucion",
+                "detalles__activo__tipo_activo",
+                "detalles__activo__estado_activo",
+                "detalles__activo__fotos",
+            ),
+            self.request.user,
+            "colaborador__empresa__pais",
         )
 
 
@@ -301,29 +310,38 @@ class DevolucionDetailView(LoginRequiredMixin, DetailView):
     context_object_name = "devolucion"
 
     def get_queryset(self):
-        return Devolucion.objects.select_related(
-            "asignacion",
-            "asignacion__colaborador",
-            "asignacion__colaborador__empresa",
-            "asignacion__colaborador__area",
-            "asignacion__colaborador__cargo",
-            "usuario_recepcion",
-        ).prefetch_related(
-            "actas",
-            "evidencias",
-            "detalles__detalle_asignacion__activo__tipo_activo",
-            "detalles__detalle_asignacion__activo__estado_activo",
-            "detalles__estado_activo_devolucion",
+        return filter_by_pais(
+            Devolucion.objects.select_related(
+                "asignacion",
+                "asignacion__colaborador",
+                "asignacion__colaborador__empresa",
+                "asignacion__colaborador__area",
+                "asignacion__colaborador__cargo",
+                "usuario_recepcion",
+            ).prefetch_related(
+                "actas",
+                "evidencias",
+                "detalles__detalle_asignacion__activo__tipo_activo",
+                "detalles__detalle_asignacion__activo__estado_activo",
+                "detalles__estado_activo_devolucion",
+            ),
+            self.request.user,
+            "asignacion__colaborador__empresa__pais",
         )
 
 
-class AsignacionCreateView(LoginRequiredMixin, CreateView):
+class AsignacionCreateView(LoginRequiredMixin, ReadOnlyGlobalGuardMixin, CreateView):
     model = Asignacion
     form_class = AsignacionCreateForm
     template_name = "asignaciones/formulario.html"
     success_url = reverse_lazy("asignaciones:lista")
     ACTIVOS_RECIENTES_LIMIT = 5
     ACTIVOS_POR_PAGINA = 10
+
+    def get_form_kwargs(self):
+        kwargs = super().get_form_kwargs()
+        kwargs["user"] = self.request.user
+        return kwargs
 
     def get_initial(self):
         initial = super().get_initial()
@@ -396,11 +414,21 @@ class AsignacionCreateView(LoginRequiredMixin, CreateView):
             "nombre"
         )
         context["tipos_activo_filtro"] = TipoActivo.objects.filter(activo=True).order_by("nombre")
-        context["empresas_activo_filtro"] = Empresa.objects.filter(activo=True).order_by("nombre")
-        context["proveedores_activo_filtro"] = Proveedor.objects.order_by("razon_social")
-        context["facturas_activo_filtro"] = FacturaCompra.objects.select_related(
-            "proveedor"
-        ).order_by("-fecha_emision", "-id")
+        context["empresas_activo_filtro"] = filter_by_pais(
+            Empresa.objects.filter(activo=True).order_by("nombre"),
+            self.request.user,
+            "pais",
+        )
+        context["proveedores_activo_filtro"] = filter_by_pais(
+            Proveedor.objects.order_by("razon_social"),
+            self.request.user,
+            "pais_operacion",
+        )
+        context["facturas_activo_filtro"] = filter_by_pais(
+            FacturaCompra.objects.select_related("proveedor").order_by("-fecha_emision", "-id"),
+            self.request.user,
+            "empresa__pais",
+        )
         context.setdefault("evidencias_formset", self.get_evidencias_formset())
         return context
 
@@ -471,14 +499,14 @@ class AsignacionCreateView(LoginRequiredMixin, CreateView):
         )
 
 
-class AsignacionDevolucionView(LoginRequiredMixin, UpdateView):
+class AsignacionDevolucionView(LoginRequiredMixin, ReadOnlyGlobalGuardMixin, UpdateView):
     model = Asignacion
     form_class = DevolucionForm
     template_name = "asignaciones/devolucion.html"
     success_url = reverse_lazy("asignaciones:lista")
 
     def get_queryset(self):
-        return (
+        return filter_by_pais(
             Asignacion.objects.select_related(
                 "colaborador",
                 "usuario_responsable",
@@ -492,7 +520,9 @@ class AsignacionDevolucionView(LoginRequiredMixin, UpdateView):
                     Asignacion.EstadoAsignacion.ACTIVA,
                     Asignacion.EstadoAsignacion.PARCIAL,
                 ]
-            )
+            ),
+            self.request.user,
+            "colaborador__empresa__pais",
         )
 
     def get_form_kwargs(self):
