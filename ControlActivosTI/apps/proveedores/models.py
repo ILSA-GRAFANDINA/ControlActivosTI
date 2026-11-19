@@ -26,9 +26,16 @@ class Proveedor(models.Model):
         RUC = "ruc", "RUC"
         EXTRANJERA = "extranjera", "Identificacion extranjera"
 
+    pais_operacion = models.ForeignKey(
+        "catalogos.Pais",
+        on_delete=models.PROTECT,
+        related_name="proveedores",
+        null=True,
+        blank=True,
+    )
     tipo_proveedor = models.CharField(max_length=10, choices=TipoProveedor.choices)
     tipo_identificacion = models.CharField(max_length=12, choices=TipoIdentificacion.choices)
-    identificacion = models.CharField(max_length=40, unique=True, db_index=True)
+    identificacion = models.CharField(max_length=40, db_index=True)
     razon_social = models.CharField(max_length=180)
     nombre_comercial = models.CharField(max_length=180, blank=True)
     nombre_contacto = models.CharField(max_length=180, blank=True)
@@ -48,6 +55,12 @@ class Proveedor(models.Model):
         verbose_name_plural = "Proveedores"
         permissions = [
             ("change_proveedor_status", "Puede activar o desactivar proveedores"),
+        ]
+        constraints = [
+            models.UniqueConstraint(
+                fields=["pais_operacion", "identificacion"],
+                name="unique_proveedor_identificacion_por_pais",
+            )
         ]
 
     @property
