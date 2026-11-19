@@ -5,6 +5,8 @@ from django.contrib.auth.mixins import LoginRequiredMixin, PermissionRequiredMix
 from django.http import FileResponse, Http404
 from django.views import View
 
+from apps.accounts.scope import filter_by_pais
+
 from .models import ActaEntrega
 
 logger = logging.getLogger("controlactivos")
@@ -29,7 +31,11 @@ class DescargarActaPorAsignacionView(LoginRequiredMixin, PermissionRequiredMixin
             raise Http404("Tipo de acta no valido.")
 
         acta = (
-            ActaEntrega.objects.select_related("asignacion")
+            filter_by_pais(
+                ActaEntrega.objects.select_related("asignacion"),
+                request.user,
+                "asignacion__colaborador__empresa__pais",
+            )
             .filter(asignacion_id=asignacion_id, tipo=tipo, devolucion__isnull=True)
             .first()
         )
@@ -61,7 +67,11 @@ class DescargarActaPorDevolucionView(LoginRequiredMixin, PermissionRequiredMixin
 
     def get(self, request, devolucion_id, *args, **kwargs):
         acta = (
-            ActaEntrega.objects.select_related("asignacion", "devolucion")
+            filter_by_pais(
+                ActaEntrega.objects.select_related("asignacion", "devolucion"),
+                request.user,
+                "asignacion__colaborador__empresa__pais",
+            )
             .filter(devolucion_id=devolucion_id, tipo=ActaEntrega.TipoActa.RECEPCION)
             .first()
         )
