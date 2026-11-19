@@ -8,6 +8,12 @@ from django.urls import reverse, reverse_lazy
 from django.views import View
 from django.views.generic import CreateView, DeleteView, DetailView, ListView, UpdateView
 
+from apps.accounts.scope import (
+    PaisScopeMixin,
+    ReadOnlyGlobalGuardMixin,
+    filter_by_pais,
+    get_user_pais,
+)
 from apps.notificaciones.services import NotificationService
 
 from .forms import ProveedorForm
@@ -167,9 +173,13 @@ class ProveedorListView(LoginRequiredMixin, PermissionRequiredMixin, ListView):
 
     def get_queryset(self):
         filtros = self.get_active_filters()
-        queryset = Proveedor.objects.annotate(
-            activos_count=Count("activos", distinct=True),
-            facturas_count=Count("facturas", distinct=True),
+        queryset = filter_by_pais(
+            Proveedor.objects.annotate(
+                activos_count=Count("activos", distinct=True),
+                facturas_count=Count("facturas", distinct=True),
+            ),
+            self.request.user,
+            "pais_operacion",
         )
         q = filtros["q"]
         if q:
@@ -241,7 +251,9 @@ class ProveedorListView(LoginRequiredMixin, PermissionRequiredMixin, ListView):
         return context
 
 
-class ProveedorCreateView(LoginRequiredMixin, PermissionRequiredMixin, CreateView):
+class ProveedorCreateView(
+    LoginRequiredMixin, ReadOnlyGlobalGuardMixin, PermissionRequiredMixin, CreateView
+):
     permission_required = "proveedores.add_proveedor"
     raise_exception = True
     model = Proveedor
@@ -250,13 +262,22 @@ class ProveedorCreateView(LoginRequiredMixin, PermissionRequiredMixin, CreateVie
     success_url = reverse_lazy("proveedores:lista")
 
     def form_valid(self, form):
+        if form.instance.pais_operacion_id is None:
+            form.instance.pais_operacion = get_user_pais(self.request.user)
         response = super().form_valid(form)
         NotificationService.proveedor_guardado(self.object, self.request.user, creado=True)
         messages.success(self.request, "Proveedor registrado correctamente.")
         return response
 
 
-class ProveedorUpdateView(LoginRequiredMixin, PermissionRequiredMixin, UpdateView):
+class ProveedorUpdateView(
+    LoginRequiredMixin,
+    ReadOnlyGlobalGuardMixin,
+    PaisScopeMixin,
+    PermissionRequiredMixin,
+    UpdateView,
+):
+    pais_lookup = "pais_operacion"
     permission_required = "proveedores.change_proveedor"
     raise_exception = True
     model = Proveedor
@@ -292,18 +313,27 @@ class ProveedorDetailView(LoginRequiredMixin, PermissionRequiredMixin, DetailVie
     context_object_name = "proveedor"
 
     def get_queryset(self):
-        return Proveedor.objects.annotate(
-            activos_count=Count("activos", distinct=True),
-            facturas_count=Count("facturas", distinct=True),
-        ).prefetch_related("facturas__empresa", "facturas__activos")
+        return filter_by_pais(
+            Proveedor.objects.annotate(
+                activos_count=Count("activos", distinct=True),
+                facturas_count=Count("facturas", distinct=True),
+            ).prefetch_related("facturas__empresa", "facturas__activos"),
+            self.request.user,
+            "pais_operacion",
+        )
 
 
-class ProveedorEstadoView(LoginRequiredMixin, PermissionRequiredMixin, View):
+class ProveedorEstadoView(
+    LoginRequiredMixin, ReadOnlyGlobalGuardMixin, PermissionRequiredMixin, View
+):
     permission_required = "proveedores.change_proveedor_status"
     raise_exception = True
 
     def post(self, request, pk):
-        proveedor = get_object_or_404(Proveedor, pk=pk)
+        proveedor = get_object_or_404(
+            filter_by_pais(Proveedor.objects.all(), request.user, "pais_operacion"),
+            pk=pk,
+        )
         proveedor.activo = not proveedor.activo
         proveedor.save(update_fields=["activo", "updated_at"])
         NotificationService.proveedor_guardado(proveedor, request.user, cambios={"activo"})
@@ -312,7 +342,14 @@ class ProveedorEstadoView(LoginRequiredMixin, PermissionRequiredMixin, View):
         return HttpResponseRedirect(reverse("proveedores:detalle", args=[pk]))
 
 
-class ProveedorDeleteView(LoginRequiredMixin, PermissionRequiredMixin, DeleteView):
+class ProveedorDeleteView(
+    LoginRequiredMixin,
+    ReadOnlyGlobalGuardMixin,
+    PaisScopeMixin,
+    PermissionRequiredMixin,
+    DeleteView,
+):
+    pais_lookup = "pais_operacion"
     permission_required = "proveedores.delete_proveedor"
     raise_exception = True
     model = Proveedor
