@@ -10,6 +10,7 @@ from django.shortcuts import redirect
 from django.utils import timezone
 from django.views.generic import FormView, ListView
 
+from apps.accounts.scope import ReadOnlyGlobalGuardMixin, filter_by_pais, get_user_pais
 from apps.activos.models import Activo
 
 from .forms import ConfiguracionAlertasForm
@@ -17,7 +18,9 @@ from .models import ConfiguracionAlertasDepreciacion
 from .services import DepreciationService
 
 
-class ConfiguracionAlertasView(LoginRequiredMixin, UserPassesTestMixin, FormView):
+class ConfiguracionAlertasView(
+    LoginRequiredMixin, ReadOnlyGlobalGuardMixin, UserPassesTestMixin, FormView
+):
     template_name = "depreciacion/configurar_alertas.html"
     form_class = ConfiguracionAlertasForm
 
@@ -31,7 +34,9 @@ class ConfiguracionAlertasView(LoginRequiredMixin, UserPassesTestMixin, FormView
 
     def get_form_kwargs(self):
         kwargs = super().get_form_kwargs()
-        kwargs["instance"] = ConfiguracionAlertasDepreciacion.obtener()
+        kwargs["instance"] = ConfiguracionAlertasDepreciacion.obtener(
+            pais=get_user_pais(self.request.user)
+        )
         return kwargs
 
     def form_valid(self, form):
@@ -201,11 +206,11 @@ class DepreciacionReporteView(LoginRequiredMixin, ListView):
             return timezone.localdate()
 
     @staticmethod
-    def _ultimo_inicio_que_cumple(fecha_objetivo, meses_alerta=0):
-        candidato = fecha_objetivo - relativedelta(months=36 - meses_alerta)
+    def _ultimo_inicio_que_cumple(fecha_objetivo, meses_alerta=0, vida_util=36):
+        candidato = fecha_objetivo - relativedelta(months=vida_util - meses_alerta)
 
         def fecha_evento(fecha_inicio):
-            fecha_fin = fecha_inicio + relativedelta(months=36)
+            fecha_fin = fecha_inicio + relativedelta(months=vida_util)
             return fecha_fin - relativedelta(months=meses_alerta)
 
         while fecha_evento(candidato) > fecha_objetivo:
@@ -221,7 +226,9 @@ class DepreciacionReporteView(LoginRequiredMixin, ListView):
             return queryset.none()
 
         fecha = self.fecha_consulta()
-        configuracion = DepreciationService.configuracion()
+        user_pais = get_user_pais(self.request.user)
+        configuracion = ConfiguracionAlertasDepreciacion.obtener(pais=user_pais)
+        vida_util = getattr(configuracion, "vida_util_meses", None) or 36
         configurado = Q(valor__isnull=False, fecha_compra__isnull=False)
         fuera_de_servicio = (
             Q(activo=False)
@@ -244,13 +251,14 @@ class DepreciacionReporteView(LoginRequiredMixin, ListView):
         if estado == "No iniciada":
             return queryset.filter(fecha_compra__gt=fecha)
 
-        limite_fin = self._ultimo_inicio_que_cumple(fecha)
+        limite_fin = self._ultimo_inicio_que_cumple(fecha, vida_util=vida_util)
         if estado == "Vida útil cumplida":
             return queryset.filter(fecha_compra__lte=limite_fin)
 
         limite_alerta = self._ultimo_inicio_que_cumple(
             fecha,
             configuracion.alerta_previa_meses,
+            vida_util=vida_util,
         )
         queryset = queryset.filter(
             fecha_compra__lte=fecha,
@@ -270,9 +278,15 @@ class DepreciacionReporteView(LoginRequiredMixin, ListView):
 
     def get_queryset(self):
         filtros = self.get_active_filters()
-        qs = Activo.objects.select_related("tipo_activo", "estado_activo").filter(
-            incluir_en_depreciacion=True,
-            modalidad_tenencia=Activo.ModalidadTenencia.PROPIO,
+        qs = filter_by_pais(
+            Activo.objects.select_related(
+                "tipo_activo", "estado_activo", "empresa", "empresa__pais"
+            ).filter(
+                incluir_en_depreciacion=True,
+                modalidad_tenencia=Activo.ModalidadTenencia.PROPIO,
+            ),
+            self.request.user,
+            "empresa__pais",
         )
         q = filtros["q"]
         if q:

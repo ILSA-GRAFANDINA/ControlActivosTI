@@ -51,13 +51,24 @@ def activo_fuera_de_servicio(activo):
 
 class DepreciationService:
     @staticmethod
-    def configuracion():
-        return ConfiguracionAlertasDepreciacion.obtener()
+    def configuracion(activo=None):
+        pais = (
+            getattr(activo.empresa, "pais", None)
+            if activo is not None and getattr(activo, "empresa_id", None)
+            else None
+        )
+        return ConfiguracionAlertasDepreciacion.obtener(pais=pais)
+
+    @classmethod
+    def vida_util_meses(cls, activo=None):
+        configuracion = cls.configuracion(activo)
+        return getattr(configuracion, "vida_util_meses", None) or VIDA_UTIL_MESES
 
     @classmethod
     def calcular(cls, activo, fecha_consulta=None):
         fecha = fecha_consulta or timezone.localdate()
-        configuracion = cls.configuracion()
+        configuracion = cls.configuracion(activo)
+        vida_util = cls.vida_util_meses(activo)
         costo = activo.valor
         inicio = activo.fecha_compra
         if (
@@ -100,7 +111,7 @@ class DepreciationService:
                 configurado=False,
             )
 
-        fin = inicio + relativedelta(months=VIDA_UTIL_MESES)
+        fin = inicio + relativedelta(months=vida_util)
         dias_totales = max((fin - inicio).days, 1)
         transcurridos_brutos = (fecha - inicio).days
         proporcion = Decimal(transcurridos_brutos) / Decimal(dias_totales)
@@ -148,8 +159,8 @@ class DepreciationService:
         ):
             return None
         fecha = fecha or timezone.localdate()
-        configuracion = cls.configuracion()
-        fin = activo.fecha_compra + relativedelta(months=VIDA_UTIL_MESES)
+        configuracion = cls.configuracion(activo)
+        fin = activo.fecha_compra + relativedelta(months=cls.vida_util_meses(activo))
         alerta = fin - relativedelta(months=configuracion.alerta_previa_meses)
         if fecha <= alerta:
             return alerta
@@ -172,8 +183,8 @@ class DepreciationService:
             or activo.fecha_compra is None
         ):
             return []
-        configuracion = cls.configuracion()
-        fin = activo.fecha_compra + relativedelta(months=VIDA_UTIL_MESES)
+        configuracion = cls.configuracion(activo)
+        fin = activo.fecha_compra + relativedelta(months=cls.vida_util_meses(activo))
         eventos = []
         alerta = fin - relativedelta(months=configuracion.alerta_previa_meses)
         if alerta <= fecha:
@@ -233,7 +244,9 @@ class DepreciationNotificationService:
 
     @staticmethod
     def contenido(activo, tipo):
-        fin = activo.fecha_compra + relativedelta(months=VIDA_UTIL_MESES)
+        fin = activo.fecha_compra + relativedelta(
+            months=DepreciationService.vida_util_meses(activo)
+        )
         fecha_texto = fin.strftime("%d/%m/%Y")
         if tipo == EventoNotificacionDepreciacion.Tipo.ALERTA:
             return (
