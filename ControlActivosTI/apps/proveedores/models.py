@@ -90,18 +90,28 @@ class Proveedor(models.Model):
         if not self.razon_social:
             errores["razon_social"] = "La razon social es obligatoria."
 
-        if es_ecuador(self.pais):
-            if self.tipo_identificacion == self.TipoIdentificacion.RUC and not re.fullmatch(
-                r"\d{13}", self.identificacion
-            ):
+        if self.pais_operacion_id:
+            longitud_ruc = self.pais_operacion.longitud_ruc
+            longitud_doc = self.pais_operacion.longitud_documento_persona
+            nombre_pais = self.pais_operacion.nombre
+        elif es_ecuador(self.pais):
+            longitud_ruc = 13
+            longitud_doc = 10
+            nombre_pais = "ecuatoriana"
+        else:
+            longitud_ruc = None
+            longitud_doc = None
+            nombre_pais = None
+
+        if longitud_ruc and self.tipo_identificacion == self.TipoIdentificacion.RUC:
+            if not re.fullmatch(rf"\d{{{longitud_ruc}}}", self.identificacion):
                 errores["identificacion"] = (
-                    "El RUC ecuatoriano debe contener exactamente 13 digitos."
+                    f"El RUC ({nombre_pais}) debe contener exactamente {longitud_ruc} digitos."
                 )
-            elif self.tipo_identificacion == self.TipoIdentificacion.CEDULA and not re.fullmatch(
-                r"\d{10}", self.identificacion
-            ):
+        elif longitud_doc and self.tipo_identificacion == self.TipoIdentificacion.CEDULA:
+            if not re.fullmatch(rf"\d{{{longitud_doc}}}", self.identificacion):
                 errores["identificacion"] = (
-                    "La cedula ecuatoriana debe contener exactamente 10 digitos."
+                    f"El documento ({nombre_pais}) debe contener exactamente {longitud_doc} digitos."
                 )
 
         if errores:
