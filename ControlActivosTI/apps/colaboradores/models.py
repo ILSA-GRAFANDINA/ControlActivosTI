@@ -1,3 +1,6 @@
+import re
+
+from django.core.exceptions import ValidationError
 from django.core.validators import RegexValidator
 from django.db import models
 
@@ -18,9 +21,8 @@ class Colaborador(models.Model):
     nombres = models.CharField(max_length=100)
     apellidos = models.CharField(max_length=100)
     cedula = models.CharField(
-        max_length=10,
+        max_length=20,
         unique=True,
-        validators=[cedula_validator],
         db_index=True,
     )
     correo_corporativo = models.EmailField(unique=True)
@@ -70,6 +72,19 @@ class Colaborador(models.Model):
         verbose_name = "Colaborador"
         verbose_name_plural = "Colaboradores"
         ordering = ["apellidos", "nombres"]
+
+    def clean(self):
+        super().clean()
+        self.cedula = (self.cedula or "").strip()
+        if not self.cedula:
+            return
+        pais = getattr(self.empresa, "pais", None) if self.empresa_id else None
+        longitud = pais.longitud_documento_persona if pais else 10
+        etiqueta = "DNI" if pais and pais.codigo == "PE" else "cédula"
+        if not re.fullmatch(rf"\d{{{longitud}}}", self.cedula):
+            raise ValidationError(
+                {"cedula": f"El/La {etiqueta} debe tener exactamente {longitud} dígitos."}
+            )
 
     def __str__(self):
         return f"{self.apellidos}, {self.nombres}"
