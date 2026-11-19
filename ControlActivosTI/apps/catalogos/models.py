@@ -16,8 +16,36 @@ ceco_codigo_validator = RegexValidator(
 )
 
 
-class Area(models.Model):
+class Pais(models.Model):
+    codigo = models.CharField(max_length=10, unique=True)
     nombre = models.CharField(max_length=100, unique=True)
+    moneda_codigo = models.CharField(max_length=10, default="USD")
+    moneda_simbolo = models.CharField(max_length=10, default="$")
+    longitud_documento_persona = models.PositiveSmallIntegerField(default=10)
+    longitud_ruc = models.PositiveSmallIntegerField(default=13)
+    vida_util_meses = models.PositiveIntegerField(default=36)
+    activo = models.BooleanField(default=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        verbose_name = "País"
+        verbose_name_plural = "Países"
+        ordering = ["nombre"]
+
+    def __str__(self):
+        return f"{self.nombre} ({self.codigo})"
+
+
+class Area(models.Model):
+    pais = models.ForeignKey(
+        Pais,
+        on_delete=models.PROTECT,
+        related_name="areas",
+        null=True,
+        blank=True,
+    )
+    nombre = models.CharField(max_length=100)
     descripcion = models.TextField(blank=True)
     activo = models.BooleanField(default=True)
     created_at = models.DateTimeField(auto_now_add=True)
@@ -27,6 +55,12 @@ class Area(models.Model):
         verbose_name = "Área"
         verbose_name_plural = "Áreas"
         ordering = ["nombre"]
+        constraints = [
+            models.UniqueConstraint(
+                fields=["pais", "nombre"],
+                name="unique_area_por_pais",
+            )
+        ]
 
     def __str__(self):
         return self.nombre
@@ -49,7 +83,14 @@ class Cargo(models.Model):
 
 
 class Empresa(models.Model):
-    nombre = models.CharField(max_length=100, unique=True)
+    pais = models.ForeignKey(
+        Pais,
+        on_delete=models.PROTECT,
+        related_name="empresas",
+        null=True,
+        blank=True,
+    )
+    nombre = models.CharField(max_length=100)
     descripcion = models.TextField(blank=True)
     activo = models.BooleanField(default=True)
     created_at = models.DateTimeField(auto_now_add=True)
@@ -59,13 +100,26 @@ class Empresa(models.Model):
         verbose_name = "Empresa"
         verbose_name_plural = "Empresas de Activos"
         ordering = ["nombre"]
+        constraints = [
+            models.UniqueConstraint(
+                fields=["pais", "nombre"],
+                name="unique_empresa_por_pais",
+            )
+        ]
 
     def __str__(self):
         return self.nombre
 
 
 class Ubicacion(models.Model):
-    nombre = models.CharField(max_length=100, unique=True)
+    pais = models.ForeignKey(
+        Pais,
+        on_delete=models.PROTECT,
+        related_name="ubicaciones",
+        null=True,
+        blank=True,
+    )
+    nombre = models.CharField(max_length=100)
     descripcion = models.TextField(blank=True)
     activo = models.BooleanField(default=True)
     created_at = models.DateTimeField(auto_now_add=True)
@@ -75,13 +129,26 @@ class Ubicacion(models.Model):
         verbose_name = "Ubicación"
         verbose_name_plural = "Ubicaciones"
         ordering = ["nombre"]
+        constraints = [
+            models.UniqueConstraint(
+                fields=["pais", "nombre"],
+                name="unique_ubicacion_por_pais",
+            )
+        ]
 
     def __str__(self):
         return self.nombre
 
 
 class UbicacionFisicaActivo(models.Model):
-    nombre = models.CharField(max_length=100, unique=True)
+    pais = models.ForeignKey(
+        Pais,
+        on_delete=models.PROTECT,
+        related_name="ubicaciones_fisicas",
+        null=True,
+        blank=True,
+    )
+    nombre = models.CharField(max_length=100)
     descripcion = models.TextField(blank=True)
     activo = models.BooleanField(default=True)
     created_at = models.DateTimeField(auto_now_add=True)
@@ -91,6 +158,12 @@ class UbicacionFisicaActivo(models.Model):
         verbose_name = "Ubicacion fisica de activo"
         verbose_name_plural = "Ubicaciones fisicas de activos"
         ordering = ["nombre"]
+        constraints = [
+            models.UniqueConstraint(
+                fields=["pais", "nombre"],
+                name="unique_ubicacion_fisica_por_pais",
+            )
+        ]
 
     def __str__(self):
         return self.nombre
