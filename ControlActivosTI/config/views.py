@@ -8,7 +8,7 @@ from django.http import FileResponse, Http404, JsonResponse
 from django.views import View
 from django.views.generic import TemplateView
 
-from apps.accounts.scope import filter_by_pais
+from apps.accounts.scope import filter_by_pais, is_global_viewer
 from apps.activos.models import Activo
 from apps.asignaciones.models import Asignacion, AsignacionDetalle
 from apps.colaboradores.models import Colaborador
@@ -96,6 +96,22 @@ class ProtectedImageView(LoginRequiredMixin, View):
         valor_total_activos = (
             activos_propios_vigentes.aggregate(total=Sum("valor")).get("total") or 0
         )
+        totales_moneda = [
+            {
+                "codigo": item["empresa__pais__moneda_codigo"] or "USD",
+                "simbolo": item["empresa__pais__moneda_simbolo"] or "$",
+                "total": item["total"] or 0,
+            }
+            for item in (
+                activos_propios_vigentes.values(
+                    "empresa__pais__moneda_codigo",
+                    "empresa__pais__moneda_simbolo",
+                )
+                .annotate(total=Sum("valor"))
+                .order_by("empresa__pais__moneda_codigo")
+            )
+            if item["total"] is not None
+        ]
 
         activos_por_estado = list(
             activos_vigentes.values("estado_activo_id", "estado_activo__nombre")
@@ -185,6 +201,8 @@ class ProtectedImageView(LoginRequiredMixin, View):
                 "activos_disponibles": activos_disponibles,
                 "activos_asignados": activos_asignados,
                 "valor_total_activos": valor_total_activos,
+                "totales_moneda": totales_moneda,
+                "es_visor_global": is_global_viewer(self.request.user),
                 "ultimas_asignaciones": ultimas_asignaciones,
                 "alertas": alertas,
                 "activos_estado_labels": [
