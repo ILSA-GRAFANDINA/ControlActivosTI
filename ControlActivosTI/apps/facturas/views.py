@@ -15,6 +15,7 @@ from django.utils.text import get_valid_filename
 from django.views import View
 from django.views.generic import CreateView, DeleteView, DetailView, ListView, UpdateView
 
+from apps.accounts.scope import PaisScopeMixin, ReadOnlyGlobalGuardMixin, filter_by_pais
 from apps.catalogos.models import Empresa
 from apps.notificaciones.services import NotificationService
 from apps.proveedores.models import Proveedor
@@ -174,9 +175,13 @@ class FacturaListView(LoginRequiredMixin, PermissionRequiredMixin, ListView):
 
     def get_queryset(self):
         filtros = self.get_active_filters()
-        queryset = FacturaCompra.objects.select_related(
-            "proveedor", "empresa", "cargado_por"
-        ).annotate(activos_count=Count("activos", distinct=True))
+        queryset = filter_by_pais(
+            FacturaCompra.objects.select_related("proveedor", "empresa", "cargado_por").annotate(
+                activos_count=Count("activos", distinct=True)
+            ),
+            self.request.user,
+            "empresa__pais",
+        )
         q = filtros["q"]
         if q:
             queryset = queryset.filter(
@@ -235,8 +240,16 @@ class FacturaListView(LoginRequiredMixin, PermissionRequiredMixin, ListView):
                 "fecha_desde": filtros["fecha_desde"],
                 "fecha_hasta": filtros["fecha_hasta"],
                 "orden_seleccionado": filtros["orden"],
-                "proveedores": Proveedor.objects.order_by("razon_social"),
-                "empresas": Empresa.objects.order_by("nombre"),
+                "proveedores": filter_by_pais(
+                    Proveedor.objects.order_by("razon_social"),
+                    self.request.user,
+                    "pais_operacion",
+                ),
+                "empresas": filter_by_pais(
+                    Empresa.objects.order_by("nombre"),
+                    self.request.user,
+                    "pais",
+                ),
                 "estados_filtro": self.ESTADOS_FILTRO,
                 "relaciones_filtro": self.RELACIONES_FILTRO,
                 "ordenes_disponibles": self.ORDENES_CHOICES,
@@ -273,7 +286,13 @@ class FacturaFormMixin:
         return kwargs
 
 
-class FacturaCreateView(LoginRequiredMixin, PermissionRequiredMixin, FacturaFormMixin, CreateView):
+class FacturaCreateView(
+    LoginRequiredMixin,
+    ReadOnlyGlobalGuardMixin,
+    PermissionRequiredMixin,
+    FacturaFormMixin,
+    CreateView,
+):
     permission_required = "facturas.add_facturacompra"
     raise_exception = True
 
@@ -308,13 +327,23 @@ class FacturaCreateView(LoginRequiredMixin, PermissionRequiredMixin, FacturaForm
         return reverse("facturas:detalle", args=[self.object.pk])
 
 
-class FacturaUpdateView(LoginRequiredMixin, PermissionRequiredMixin, FacturaFormMixin, UpdateView):
+class FacturaUpdateView(
+    LoginRequiredMixin,
+    ReadOnlyGlobalGuardMixin,
+    PermissionRequiredMixin,
+    FacturaFormMixin,
+    UpdateView,
+):
     permission_required = "facturas.change_facturacompra"
     raise_exception = True
 
     def get_queryset(self):
-        return FacturaCompra.objects.select_related("proveedor", "empresa").prefetch_related(
-            "activos"
+        return filter_by_pais(
+            FacturaCompra.objects.select_related("proveedor", "empresa").prefetch_related(
+                "activos"
+            ),
+            self.request.user,
+            "empresa__pais",
         )
 
     def form_valid(self, form):
@@ -348,7 +377,7 @@ class FacturaDetailView(LoginRequiredMixin, PermissionRequiredMixin, DetailView)
     context_object_name = "factura"
 
     def get_queryset(self):
-        return (
+        return filter_by_pais(
             FacturaCompra.objects.select_related("proveedor", "empresa", "cargado_por")
             .prefetch_related(
                 "activos__tipo_activo",
@@ -356,19 +385,27 @@ class FacturaDetailView(LoginRequiredMixin, PermissionRequiredMixin, DetailView)
                 "reemplazos__reemplazado_por",
                 "eventos__usuario",
             )
-            .annotate(activos_count=Count("activos", distinct=True))
+            .annotate(activos_count=Count("activos", distinct=True)),
+            self.request.user,
+            "empresa__pais",
         )
 
 
-class FacturaAsociarActivosView(LoginRequiredMixin, PermissionRequiredMixin, View):
+class FacturaAsociarActivosView(
+    LoginRequiredMixin, ReadOnlyGlobalGuardMixin, PermissionRequiredMixin, View
+):
     permission_required = ("facturas.associate_facturacompra", "activos.change_activo")
     raise_exception = True
     template_name = "facturas/asociar_activos.html"
 
     def get_factura(self, pk):
         return get_object_or_404(
-            FacturaCompra.objects.select_related("proveedor", "empresa").prefetch_related(
-                "activos"
+            filter_by_pais(
+                FacturaCompra.objects.select_related("proveedor", "empresa").prefetch_related(
+                    "activos"
+                ),
+                self.request.user,
+                "empresa__pais",
             ),
             pk=pk,
         )
@@ -434,7 +471,14 @@ class FacturaDocumentoView(LoginRequiredMixin, PermissionRequiredMixin, View):
     raise_exception = True
 
     def get(self, request, pk, descargar=False):
-        factura = get_object_or_404(FacturaCompra.objects.only("archivo", "nombre_original"), pk=pk)
+        factura = get_object_or_404(
+            filter_by_pais(
+                FacturaCompra.objects.only("archivo", "nombre_original"),
+                request.user,
+                "empresa__pais",
+            ),
+            pk=pk,
+        )
         if not factura.archivo or not factura.archivo.storage.exists(factura.archivo.name):
             raise Http404("El documento no esta disponible.")
         nombre = get_valid_filename(Path(factura.nombre_original).name) or f"factura-{pk}.pdf"
@@ -463,12 +507,17 @@ class FacturaDocumentoView(LoginRequiredMixin, PermissionRequiredMixin, View):
         return response
 
 
-class FacturaEstadoView(LoginRequiredMixin, PermissionRequiredMixin, View):
+class FacturaEstadoView(
+    LoginRequiredMixin, ReadOnlyGlobalGuardMixin, PermissionRequiredMixin, View
+):
     permission_required = "facturas.archive_facturacompra"
     raise_exception = True
 
     def post(self, request, pk):
-        factura = get_object_or_404(FacturaCompra, pk=pk)
+        factura = get_object_or_404(
+            filter_by_pais(FacturaCompra.objects.all(), request.user, "empresa__pais"),
+            pk=pk,
+        )
         factura.activa = not factura.activa
         factura.save(update_fields=["activa", "updated_at"])
         registrar_evento(
@@ -484,19 +533,27 @@ class FacturaEstadoView(LoginRequiredMixin, PermissionRequiredMixin, View):
         return redirect("facturas:detalle", pk=pk)
 
 
-class FacturaReemplazarView(LoginRequiredMixin, PermissionRequiredMixin, View):
+class FacturaReemplazarView(
+    LoginRequiredMixin, ReadOnlyGlobalGuardMixin, PermissionRequiredMixin, View
+):
     permission_required = "facturas.replace_facturacompra"
     raise_exception = True
     template_name = "facturas/reemplazar.html"
 
     def get(self, request, pk):
-        factura = get_object_or_404(FacturaCompra, pk=pk)
+        factura = get_object_or_404(
+            filter_by_pais(FacturaCompra.objects.all(), request.user, "empresa__pais"),
+            pk=pk,
+        )
         return render(
             request, self.template_name, {"factura": factura, "form": ReemplazarDocumentoForm()}
         )
 
     def post(self, request, pk):
-        factura = get_object_or_404(FacturaCompra, pk=pk)
+        factura = get_object_or_404(
+            filter_by_pais(FacturaCompra.objects.all(), request.user, "empresa__pais"),
+            pk=pk,
+        )
         form = ReemplazarDocumentoForm(request.POST, request.FILES)
         if not form.is_valid():
             return render(request, self.template_name, {"factura": factura, "form": form})
@@ -548,7 +605,13 @@ class FacturaReemplazarView(LoginRequiredMixin, PermissionRequiredMixin, View):
         return redirect("facturas:detalle", pk=pk)
 
 
-class FacturaDeleteView(LoginRequiredMixin, PermissionRequiredMixin, DeleteView):
+class FacturaDeleteView(
+    LoginRequiredMixin,
+    ReadOnlyGlobalGuardMixin,
+    PaisScopeMixin,
+    PermissionRequiredMixin,
+    DeleteView,
+):
     permission_required = "facturas.delete_facturacompra"
     raise_exception = True
     model = FacturaCompra

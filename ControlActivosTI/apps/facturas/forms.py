@@ -3,6 +3,7 @@ from django.conf import settings
 from django.core.exceptions import ValidationError
 from django.db.models import Q
 
+from apps.accounts.scope import filter_by_pais
 from apps.activos.models import Activo
 from apps.catalogos.models import Empresa
 from apps.proveedores.models import Proveedor
@@ -44,10 +45,16 @@ class FacturaCompraForm(forms.ModelForm):
         empresa_actual = self.instance.empresa_id if es_edicion else None
         filtro_proveedor = Q(activo=True) | Q(pk=proveedor_actual)
         filtro_empresa = Q(activo=True) | Q(pk=empresa_actual)
-        self.fields["proveedor"].queryset = Proveedor.objects.filter(filtro_proveedor).order_by(
-            "razon_social"
+        self.fields["proveedor"].queryset = filter_by_pais(
+            Proveedor.objects.filter(filtro_proveedor).order_by("razon_social"),
+            user,
+            "pais_operacion",
         )
-        self.fields["empresa"].queryset = Empresa.objects.filter(filtro_empresa).order_by("nombre")
+        self.fields["empresa"].queryset = filter_by_pais(
+            Empresa.objects.filter(filtro_empresa).order_by("nombre"),
+            user,
+            "pais",
+        )
         self.fields["archivo"].required = not es_edicion
         if es_edicion:
             self.fields.pop("archivo")
