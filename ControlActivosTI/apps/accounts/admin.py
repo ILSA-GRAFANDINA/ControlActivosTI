@@ -1,6 +1,43 @@
 from django.contrib import admin
+from django.contrib.auth import get_user_model
+from django.contrib.auth.admin import UserAdmin as BaseUserAdmin
 
 from .models import PerfilUsuario
+
+User = get_user_model()
+
+
+class PerfilUsuarioInline(admin.StackedInline):
+    model = PerfilUsuario
+    can_delete = False
+    verbose_name_plural = "Alcance por país / Perfil"
+    fields = ("pais", "es_visor_global", "telefono", "cargo_visible", "foto", "bio")
+
+
+class CustomUserAdmin(BaseUserAdmin):
+    inlines = (PerfilUsuarioInline,)
+    list_display = BaseUserAdmin.list_display + ("pais_asignado", "es_visor_global_activo")
+
+    @admin.display(description="País")
+    def pais_asignado(self, obj):
+        perfil = getattr(obj, "perfil", None)
+        if not perfil:
+            return "-"
+        if perfil.es_visor_global:
+            return "Todos (Global)"
+        return perfil.pais.nombre if perfil.pais_id else "-"
+
+    @admin.display(boolean=True, description="Visor global")
+    def es_visor_global_activo(self, obj):
+        perfil = getattr(obj, "perfil", None)
+        return bool(perfil and perfil.es_visor_global)
+
+
+try:
+    admin.site.unregister(User)
+except admin.sites.NotRegistered:
+    pass
+admin.site.register(User, CustomUserAdmin)
 
 
 @admin.register(PerfilUsuario)
