@@ -11,6 +11,7 @@ from django.views.generic import TemplateView
 from apps.accounts.scope import filter_by_pais, is_global_viewer
 from apps.activos.models import Activo
 from apps.asignaciones.models import Asignacion, AsignacionDetalle
+from apps.catalogos.models import Empresa, Pais
 from apps.colaboradores.models import Colaborador
 
 mimetypes.add_type("image/webp", ".webp")
@@ -191,6 +192,87 @@ class ProtectedImageView(LoginRequiredMixin, View):
             },
         ]
 
+        es_visor = is_global_viewer(self.request.user)
+        kpis_por_pais = []
+        kpis_por_empresa = []
+        if es_visor:
+            for pais in Pais.objects.filter(activo=True).order_by("nombre"):
+                activos_pais = activos_vigentes.filter(empresa__pais=pais)
+                total_p = activos_pais.count()
+                asignados_p = activos_pais.filter(ESTADO_ASIGNADO_Q).count()
+                disponibles_p = activos_pais.filter(ESTADO_ASIGNABLE_Q).count()
+                arrendados_p = activos_pais.filter(
+                    modalidad_tenencia=Activo.ModalidadTenencia.ARRENDADO
+                ).count()
+                valor_p = (
+                    activos_pais.filter(modalidad_tenencia=Activo.ModalidadTenencia.PROPIO)
+                    .aggregate(total=Sum("valor"))
+                    .get("total")
+                    or 0
+                )
+                kpis_por_pais.append(
+                    {
+                        "codigo": pais.codigo,
+                        "nombre": pais.nombre,
+                        "moneda_codigo": pais.moneda_codigo,
+                        "moneda_simbolo": pais.moneda_simbolo,
+                        "vida_util_meses": pais.vida_util_meses,
+                        "empresas": list(
+                            Empresa.objects.filter(pais=pais, activo=True)
+                            .order_by("nombre")
+                            .values_list("nombre", flat=True)
+                        ),
+                        "total_activos": total_p,
+                        "disponibles": disponibles_p,
+                        "asignados": asignados_p,
+                        "arrendados": arrendados_p,
+                        "tasa_ocupacion": round((asignados_p / total_p) * 100, 1) if total_p else 0,
+                        "colaboradores_activos": colaboradores_qs.filter(
+                            empresa__pais=pais,
+                            estado=Colaborador.EstadoColaborador.ACTIVO,
+                        ).count(),
+                        "asignaciones_activas": asignaciones_qs.filter(
+                            colaborador__empresa__pais=pais,
+                            estado_asignacion__in=ASIGNACIONES_ABIERTAS,
+                        ).count(),
+                        "valor_total": valor_p,
+                    }
+                )
+
+            for emp in (
+                Empresa.objects.select_related("pais")
+                .filter(activo=True)
+                .order_by("pais__nombre", "nombre")
+            ):
+                activos_emp = activos_vigentes.filter(empresa=emp)
+                total_e = activos_emp.count()
+                asignados_e = activos_emp.filter(ESTADO_ASIGNADO_Q).count()
+                disponibles_e = activos_emp.filter(ESTADO_ASIGNABLE_Q).count()
+                arrendados_e = activos_emp.filter(
+                    modalidad_tenencia=Activo.ModalidadTenencia.ARRENDADO
+                ).count()
+                valor_e = (
+                    activos_emp.filter(modalidad_tenencia=Activo.ModalidadTenencia.PROPIO)
+                    .aggregate(total=Sum("valor"))
+                    .get("total")
+                    or 0
+                )
+                kpis_por_empresa.append(
+                    {
+                        "nombre": emp.nombre,
+                        "pais_nombre": emp.pais.nombre if emp.pais_id else "-",
+                        "pais_codigo": emp.pais.codigo if emp.pais_id else "-",
+                        "moneda_simbolo": emp.pais.moneda_simbolo if emp.pais_id else "$",
+                        "moneda_codigo": emp.pais.moneda_codigo if emp.pais_id else "USD",
+                        "total_activos": total_e,
+                        "disponibles": disponibles_e,
+                        "asignados": asignados_e,
+                        "arrendados": arrendados_e,
+                        "tasa_ocupacion": round((asignados_e / total_e) * 100, 1) if total_e else 0,
+                        "valor_total": valor_e,
+                    }
+                )
+
         context.update(
             {
                 "total_activos": total_activos,
@@ -202,7 +284,16 @@ class ProtectedImageView(LoginRequiredMixin, View):
                 "activos_asignados": activos_asignados,
                 "valor_total_activos": valor_total_activos,
                 "totales_moneda": totales_moneda,
-                "es_visor_global": is_global_viewer(self.request.user),
+                "es_visor_global": es_visor,
+                "tasa_ocupacion_global": (
+                    round((activos_asignados / total_activos) * 100, 1) if total_activos else 0
+                ),
+                "kpis_por_pais": kpis_por_pais,
+                "kpis_por_empresa": kpis_por_empresa,
+                "paises_labels": [item["nombre"] for item in kpis_por_pais],
+                "paises_totales_data": [item["total_activos"] for item in kpis_por_pais],
+                "paises_asignados_data": [item["asignados"] for item in kpis_por_pais],
+                "paises_disponibles_data": [item["disponibles"] for item in kpis_por_pais],
                 "ultimas_asignaciones": ultimas_asignaciones,
                 "alertas": alertas,
                 "activos_estado_labels": [
@@ -234,6 +325,11 @@ class ProtectedImageView(LoginRequiredMixin, View):
 # arriba y se reutilizan sin duplicar lógica.
 class InicioView(ProtectedImageView, TemplateView):
     template_name = "dashboard/inicio.html"
+
+    def get_template_names(self):
+        if is_global_viewer(self.request.user):
+            return ["dashboard/inicio_global.html"]
+        return [self.template_name]
 
     def get(self, request, *args, **kwargs):
         return TemplateView.get(self, request, *args, **kwargs)

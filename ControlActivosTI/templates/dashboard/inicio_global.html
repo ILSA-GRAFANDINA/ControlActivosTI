@@ -1,0 +1,203 @@
+{% extends "base.html" %}
+
+{% block title %}KPIs Globales - ControlActivosTI{% endblock %}
+{% block page_title %}Panel Ejecutivo Global{% endblock %}
+
+{% block content %}
+<script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+
+<div class="space-y-6">
+    <section class="dashboard-hero overflow-hidden rounded-3xl border p-8 text-white shadow-sm">
+        <div class="grid gap-6 lg:grid-cols-[1.4fr_1fr] lg:items-end">
+            <div>
+                <span
+                    class="inline-flex items-center rounded-full border border-cyan-400/30 bg-cyan-400/10 px-3 py-1 text-xs font-semibold uppercase tracking-[0.2em] text-cyan-200">
+                    Vista Ejecutiva · Solo Lectura
+                </span>
+                <h2 class="mt-3 text-3xl font-semibold leading-tight">KPIs Y ESTADÍSTICAS CONSOLIDADAS</h2>
+                <p class="mt-3 max-w-2xl text-sm text-slate-300">
+                    Comparativa ejecutiva de inventario, tasa de ocupación, asignaciones y valor patrimonial separado
+                    por moneda en todas las empresas.
+                </p>
+            </div>
+            <div class="grid gap-4 sm:grid-cols-2">
+                {% for item in totales_moneda %}
+                <div class="rounded-2xl border border-white/10 bg-white/8 p-5 backdrop-blur-sm">
+                    <p class="text-xs font-semibold uppercase tracking-[0.2em] text-cyan-200">Patrimonio {{ item.codigo
+                        }}</p>
+                    <p class="mt-2 text-2xl font-bold">{{ item.simbolo }} {{ item.total|floatformat:2 }}</p>
+                    <p class="mt-1 text-xs text-slate-300">Activos propios vigentes en {{ item.codigo }}.</p>
+                </div>
+                {% empty %}
+                <div class="rounded-2xl border border-white/10 bg-white/8 p-5 backdrop-blur-sm">
+                    <p class="text-xs font-semibold uppercase tracking-[0.2em] text-cyan-200">Patrimonio</p>
+                    <p class="mt-2 text-2xl font-bold">$ 0.00</p>
+                    <p class="mt-1 text-xs text-slate-300">Sin valores registrados.</p>
+                </div>
+                {% endfor %}
+            </div>
+        </div>
+    </section>
+
+    <section class="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-5">
+        <div class="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
+            <p class="text-sm text-slate-500">Total activos globales</p>
+            <p class="mt-2 text-3xl font-bold text-slate-900">{{ total_activos }}</p>
+            <p class="mt-1 text-xs text-slate-500">Inventario vigente en ambos países.</p>
+        </div>
+        <div class="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
+            <p class="text-sm text-slate-500">Tasa de ocupación</p>
+            <p class="mt-2 text-3xl font-bold text-cyan-600">{{ tasa_ocupacion_global }}%</p>
+            <p class="mt-1 text-xs text-slate-500">{{ activos_asignados }} asignados de {{ total_activos }}.</p>
+        </div>
+        <div class="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
+            <p class="text-sm text-slate-500">Disponibles</p>
+            <p class="mt-2 text-3xl font-bold text-emerald-600">{{ activos_disponibles }}</p>
+            <p class="mt-1 text-xs text-slate-500">Listos para asignación.</p>
+        </div>
+        <div class="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
+            <p class="text-sm text-slate-500">Arrendados</p>
+            <p class="mt-2 text-3xl font-bold text-amber-600">{{ total_activos_arrendados }}</p>
+            <p class="mt-1 text-xs text-slate-500">Equipos bajo modalidad renting.</p>
+        </div>
+        <div class="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
+            <p class="text-sm text-slate-500">Asignaciones abiertas</p>
+            <p class="mt-2 text-3xl font-bold text-rose-600">{{ asignaciones_activas }}</p>
+            <p class="mt-1 text-xs text-slate-500">{{ total_colaboradores_activos }} colaboradores activos.</p>
+        </div>
+    </section>
+
+    <section class="grid gap-6 lg:grid-cols-2">
+        {% for pais in kpis_por_pais %}
+        <div class="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
+            <div class="flex flex-wrap items-start justify-between gap-3 border-b border-slate-100 pb-4">
+                <div>
+                    <span class="inline-flex rounded-full bg-slate-100 px-2.5 py-0.5 text-xs font-semibold text-slate-700">{{ pais.codigo }} · {{ pais.moneda_codigo }}</span>
+                    <h3 class="mt-2 text-xl font-semibold text-slate-900">{{ pais.nombre }}</h3>
+                    <p class="text-xs text-slate-500">Empresas: {{ pais.empresas|join:", "|default:"Sin empresas" }} · Depreciación: {{ pais.vida_util_meses }} meses</p>
+                </div>
+                <div class="text-right">
+                    <p class="text-xs uppercase tracking-wider text-slate-400">Valor propio</p>
+                    <p class="text-2xl font-bold text-slate-900">{{ pais.moneda_simbolo }} {{ pais.valor_total|floatformat:2 }}</p>
+                </div>
+            </div>
+            <div class="mt-4 grid grid-cols-2 gap-4 sm:grid-cols-4">
+                <div>
+                    <p class="text-xs text-slate-500">Activos</p>
+                    <p class="mt-1 text-xl font-bold text-slate-900">{{ pais.total_activos }}</p>
+                </div>
+                <div>
+                    <p class="text-xs text-slate-500">Asignados</p>
+                    <p class="mt-1 text-xl font-bold text-cyan-600">{{ pais.asignados }} <span
+                            class="text-xs font-normal text-slate-400">({{ pais.tasa_ocupacion }}%)</span></p>
+                </div>
+                <div>
+                    <p class="text-xs text-slate-500">Disponibles</p>
+                    <p class="mt-1 text-xl font-bold text-emerald-600">{{ pais.disponibles }}</p>
+                </div>
+                <div>
+                    <p class="text-xs text-slate-500">Colaboradores</p>
+                    <p class="mt-1 text-xl font-bold text-slate-900">{{ pais.colaboradores_activos }}</p>
+                </div>
+            </div>
+        </div>
+        {% endfor %}
+    </section>
+
+    <section class="grid gap-6 lg:grid-cols-2">
+        <div class="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
+            <h3 class="text-lg font-semibold text-slate-900">Comparativa por país</h3>
+            <p class="mt-1 text-sm text-slate-500">Total de activos, asignados y disponibles en Ecuador vs Perú.</p>
+            <div class="mt-4 h-72">
+                <canvas id="chartPaisesGlobal"></canvas>
+            </div>
+        </div>
+        <div class="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
+            <h3 class="text-lg font-semibold text-slate-900">Activos por empresa</h3>
+            <p class="mt-1 text-sm text-slate-500">Distribución del inventario entre todas las empresas.</p>
+            <div class="mt-4 h-72">
+                <canvas id="chartEmpresasGlobal"></canvas>
+            </div>
+        </div>
+    </section>
+
+    <section class="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
+        <h3 class="text-lg font-semibold text-slate-900">Detalle KPI por empresa</h3>
+        <p class="mt-1 text-sm text-slate-500">Indicadores operativos y valor patrimonial por compañía.</p>
+        <div class="mt-4 overflow-x-auto">
+            <table class="min-w-full divide-y divide-slate-200 text-sm">
+                <thead class="bg-slate-50 text-left text-xs font-semibold uppercase tracking-wider text-slate-500">
+                    <tr>
+                        <th class="px-4 py-3">Empresa</th>
+                        <th class="px-4 py-3">País</th>
+                        <th class="px-4 py-3 text-right">Total</th>
+                        <th class="px-4 py-3 text-right">Asignados</th>
+                        <th class="px-4 py-3 text-right">Disponibles</th>
+                        <th class="px-4 py-3 text-right">Arrendados</th>
+                        <th class="px-4 py-3 text-right">Ocupación</th>
+                        <th class="px-4 py-3 text-right">Valor Patrimonial</th>
+                    </tr>
+                </thead>
+                <tbody class="divide-y divide-slate-100">
+                    {% for emp in kpis_por_empresa %}
+                    <tr class="hover:bg-slate-50">
+                        <td class="px-4 py-3 font-medium text-slate-900">{{ emp.nombre }}</td>
+                        <td class="px-4 py-3 text-slate-600">{{ emp.pais_nombre }} ({{ emp.pais_codigo }})</td>
+                        <td class="px-4 py-3 text-right font-semibold text-slate-900">{{ emp.total_activos }}</td>
+                        <td class="px-4 py-3 text-right text-cyan-700">{{ emp.asignados }}</td>
+                        <td class="px-4 py-3 text-right text-emerald-700">{{ emp.disponibles }}</td>
+                        <td class="px-4 py-3 text-right text-amber-700">{{ emp.arrendados }}</td>
+                        <td class="px-4 py-3 text-right font-medium text-slate-700">{{ emp.tasa_ocupacion }}%</td>
+                        <td class="px-4 py-3 text-right font-semibold text-slate-900">{{ emp.moneda_simbolo }} {{
+                            emp.valor_total|floatformat:2 }} {{ emp.moneda_codigo }}</td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+    </section>
+</div>
+
+{{ paises_labels|json_script:"paises-labels-data" }}
+{{ paises_totales_data|json_script:"paises-totales-data" }}
+{{ paises_asignados_data|json_script:"paises-asignados-data" }}
+{{ paises_disponibles_data|json_script:"paises-disponibles-data" }}
+{{ activos_empresa_labels|json_script:"empresa-labels-data" }}
+{{ activos_empresa_data|json_script:"empresa-values-data" }}
+
+<script>
+    document.addEventListener("DOMContentLoaded", () => {
+        const paisesLabels = JSON.parse(document.getElementById("paises-labels-data").textContent);
+        const paisesTotales = JSON.parse(document.getElementById("paises-totales-data").textContent);
+        const paisesAsignados = JSON.parse(document.getElementById("paises-asignados-data").textContent);
+        const paisesDisponibles = JSON.parse(document.getElementById("paises-disponibles-data").textContent);
+        const empresaLabels = JSON.parse(document.getElementById("empresa-labels-data").textContent);
+        const empresaValues = JSON.parse(document.getElementById("empresa-values-data").textContent);
+
+        new Chart(document.getElementById("chartPaisesGlobal"), {
+            type: "bar",
+            data: {
+                labels: paisesLabels,
+                datasets: [
+                    { label: "Total", data: paisesTotales, backgroundColor: "#0f172a", borderRadius: 6 },
+                    { label: "Asignados", data: paisesAsignados, backgroundColor: "#06b6d4", borderRadius: 6 },
+                    { label: "Disponibles", data: paisesDisponibles, backgroundColor: "#10b981", borderRadius: 6 },
+                ],
+            },
+            options: { responsive: true, maintainAspectRatio: false },
+        });
+
+        new Chart(document.getElementById("chartEmpresasGlobal"), {
+            type: "doughnut",
+            data: {
+                labels: empresaLabels,
+                datasets: [{
+                    data: empresaValues,
+                    backgroundColor: ["#06b6d4", "#0f172a", "#10b981", "#f59e0b", "#6366f1", "#ec4899"],
+                }],
+            },
+            options: { responsive: true, maintainAspectRatio: false },
+        });
+    });
+</script>
+{% endblock %}
