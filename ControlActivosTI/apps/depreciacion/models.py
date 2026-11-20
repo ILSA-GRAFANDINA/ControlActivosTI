@@ -62,6 +62,9 @@ class ConfiguracionAlertasDepreciacion(models.Model):
     def save(self, *args, **kwargs):
         if self.pais_id is None and self.pk is None:
             self.pk = 1
+            if type(self).objects.filter(pk=1).exists():
+                self._state.adding = False
+                kwargs.pop("force_insert", None)
         self.full_clean()
         return super().save(*args, **kwargs)
 
