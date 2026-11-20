@@ -1134,7 +1134,7 @@ class ActivoVigenciaView(
         with transaction.atomic():
             activo = get_object_or_404(
                 filter_by_pais(
-                    Activo.objects.select_for_update().select_related(
+                    Activo.objects.select_for_update(of=("self",)).select_related(
                         "tipo_activo", "estado_activo"
                     ),
                     request.user,
