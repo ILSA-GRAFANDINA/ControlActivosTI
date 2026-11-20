@@ -1,4 +1,7 @@
 from django.core.exceptions import PermissionDenied
+from django.db.models import Q
+
+from apps.catalogos.models import Pais
 
 from .models import PerfilUsuario
 
@@ -11,11 +14,18 @@ def get_user_profile(user):
 
 
 def get_user_pais(user):
-    """Retorna el País asignado al usuario, o None si es global o sin restricción."""
-    profile = get_user_profile(user)
-    if profile is None or profile.es_visor_global:
+    """Retorna el País asignado al usuario, o None si es visor global o superuser sin país."""
+    if not user or not getattr(user, "is_authenticated", False):
         return None
-    return profile.pais
+    profile = get_user_profile(user)
+    if profile is not None:
+        if profile.es_visor_global:
+            return None
+        if profile.pais_id:
+            return profile.pais
+    if getattr(user, "is_superuser", False):
+        return None
+    return Pais.objects.filter(codigo="EC").first()
 
 
 def is_global_viewer(user):
@@ -29,7 +39,7 @@ def filter_by_pais(queryset, user, lookup="empresa__pais"):
     pais = get_user_pais(user)
     if pais is None:
         return queryset
-    return queryset.filter(**{lookup: pais})
+    return queryset.filter(Q(**{lookup: pais}) | Q(**{f"{lookup}__isnull": True}))
 
 
 class PaisScopeMixin:
@@ -43,9 +53,9 @@ class PaisScopeMixin:
 
 
 class ReadOnlyGlobalGuardMixin:
-    """Bloquea operaciones de escritura (POST/PUT/PATCH/DELETE) para visores globales."""
+    """Bloquea vistas y acciones de escritura para visores globales."""
 
     def dispatch(self, request, *args, **kwargs):
-        if request.method not in ("GET", "HEAD", "OPTIONS") and is_global_viewer(request.user):
+        if is_global_viewer(request.user):
             raise PermissionDenied("El usuario visor global tiene acceso de solo lectura.")
         return super().dispatch(request, *args, **kwargs)
