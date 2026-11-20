@@ -28,7 +28,7 @@ class MultiTenantPaisTests(TestCase):
         cls.area_ec = Area.objects.create(nombre="Sistemas EC", pais=cls.ecuador)
         cls.area_pe = Area.objects.create(nombre="Sistemas PE", pais=cls.peru)
         cls.cargo = Cargo.objects.create(nombre="Analista TI")
-        cls.tipo = TipoActivo.objects.create(nombre="Laptop Test", codigo_prefijo="LT")
+        cls.tipo = TipoActivo.objects.create(nombre="Laptop Test")
         cls.estado = EstadoActivo.objects.create(nombre="Disponible Test", permite_asignacion=True)
 
         cls.user_ec = User.objects.create_user(username="encargado_ec", password="TestPassword123!")
@@ -126,6 +126,8 @@ class MultiTenantPaisTests(TestCase):
 
         resp_home = self.client.get(reverse("inicio-raiz"))
         self.assertEqual(resp_home.status_code, 200)
+        self.assertTemplateUsed(resp_home, "dashboard/inicio_global.html")
+        self.assertContains(resp_home, "KPIs Y ESTADÍSTICAS CONSOLIDADAS")
         totales = {item["codigo"]: item["total"] for item in resp_home.context["totales_moneda"]}
         self.assertEqual(totales["USD"], Decimal("1200.00"))
         self.assertEqual(totales["PEN"], Decimal("3600.00"))
