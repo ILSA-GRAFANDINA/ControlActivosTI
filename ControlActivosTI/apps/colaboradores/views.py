@@ -434,6 +434,22 @@ class ColaboradorCatalogoRapidoCreateView(LoginRequiredMixin, ReadOnlyGlobalGuar
         instance = form.save(commit=False)
         if hasattr(instance, "pais_id") and instance.pais_id is None:
             instance.pais = get_user_pais(request.user)
+            if (
+                instance.pais_id is not None
+                and type(instance)
+                .objects.filter(
+                    Q(pais=instance.pais) | Q(pais__isnull=True),
+                    nombre__iexact=instance.nombre,
+                )
+                .exists()
+            ):
+                return JsonResponse(
+                    {
+                        "ok": False,
+                        "errors": {"nombre": ["Ya existe un registro con este nombre."]},
+                    },
+                    status=400,
+                )
         instance.save()
         return JsonResponse(
             {
