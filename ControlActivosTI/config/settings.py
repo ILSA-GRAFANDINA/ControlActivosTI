@@ -29,6 +29,7 @@ ALLOWED_HOSTS = config(
     "ALLOWED_HOSTS", default="" if IS_PRODUCTION else "127.0.0.1,localhost,testserver", cast=Csv()
 )
 CSRF_TRUSTED_ORIGINS = config("CSRF_TRUSTED_ORIGINS", default="", cast=Csv())
+CSRF_FAILURE_VIEW = "config.error_views.csrf_failure"
 
 INSTALLED_APPS = [
     "django.contrib.admin",
