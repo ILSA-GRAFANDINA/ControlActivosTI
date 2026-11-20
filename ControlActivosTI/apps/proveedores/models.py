@@ -87,6 +87,15 @@ class Proveedor(models.Model):
         errores = {}
         if not self.identificacion:
             errores["identificacion"] = "La identificacion es obligatoria."
+        else:
+            duplicado = type(self).objects.filter(
+                pais_operacion=self.pais_operacion,
+                identificacion=self.identificacion,
+            )
+            if self.pk:
+                duplicado = duplicado.exclude(pk=self.pk)
+            if duplicado.exists():
+                errores["identificacion"] = "Ya existe un proveedor con esa identificacion."
         if not self.razon_social:
             errores["razon_social"] = "La razon social es obligatoria."
 
