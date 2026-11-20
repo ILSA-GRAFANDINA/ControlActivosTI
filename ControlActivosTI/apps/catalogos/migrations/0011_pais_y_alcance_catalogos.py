@@ -6,6 +6,7 @@ class Migration(migrations.Migration):
 
     dependencies = [
         ("catalogos", "0010_ubicacionfisicaactivo"),
+        ("activos", "0018_activo_ubicacion_fisica"),
     ]
 
     operations = [
