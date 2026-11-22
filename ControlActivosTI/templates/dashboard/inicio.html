@@ -1,7 +1,7 @@
 {% extends "base.html" %}
 
 {% block title %}Dashboard - ControlActivosTI{% endblock %}
-{% block page_title %}Dashboard - Ilsa/Grafandina{% endblock %}
+{% block page_title %}Dashboard - {{ usuario_empresas_titulo|default:"General" }}{% endblock %}
 
 {% block content %}
 <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
@@ -19,7 +19,7 @@
             <div class="dashboard-hero-metrics grid gap-4">
                 <div class="rounded-2xl border border-white/10 bg-white/8 p-5 backdrop-blur-sm">
                     <p class="text-xs font-semibold uppercase tracking-[0.22em] text-cyan-200">Valor del inventario</p>
-                    <p class="dashboard-hero-metric-value mt-3 font-bold">${{ valor_total_activos|floatformat:2 }}</p>
+                    <p class="dashboard-hero-metric-value mt-3 font-bold">{{ usuario_pais.moneda_simbolo|default:"$" }} {{ valor_total_activos|floatformat:2 }}</p>
                     <p class="mt-2 text-sm text-slate-300">Suma de activos propios vigentes con valor registrado.</p>
                 </div>
                 <div class="rounded-2xl border border-white/10 bg-white/8 p-5 backdrop-blur-sm">
