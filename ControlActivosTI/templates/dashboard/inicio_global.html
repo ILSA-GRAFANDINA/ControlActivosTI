@@ -42,7 +42,7 @@
         <div class="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
             <p class="text-sm text-slate-500">Total activos globales</p>
             <p class="mt-2 text-3xl font-bold text-slate-900">{{ total_activos }}</p>
-            <p class="mt-1 text-xs text-slate-500">Inventario vigente en ambos países.</p>
+            <p class="mt-1 text-xs text-slate-500">Inventario vigente en todos los países.</p>
         </div>
         <div class="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
             <p class="text-sm text-slate-500">Tasa de ocupación</p>
@@ -106,7 +106,7 @@
     <section class="grid gap-6 lg:grid-cols-2">
         <div class="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
             <h3 class="text-lg font-semibold text-slate-900">Comparativa por país</h3>
-            <p class="mt-1 text-sm text-slate-500">Total de activos, asignados y disponibles en Ecuador vs Perú.</p>
+            <p class="mt-1 text-sm text-slate-500">Total de activos, asignados y disponibles por país.</p>
             <div class="mt-4 h-72">
                 <canvas id="chartPaisesGlobal"></canvas>
             </div>
@@ -191,7 +191,7 @@
                 labels: empresaLabels,
                 datasets: [{
                     data: empresaValues,
-                    backgroundColor: ["#06b6d4", "#0f172a", "#10b981", "#f59e0b", "#6366f1", "#ec4899"],
+                    backgroundColor: ["#06b6d4", "#0f172a", "#10b981", "#f59e0b", "#6366f1", "#ec4899", "#14b8a6", "#f97316", "#8b5cf6", "#64748b"],
                 }],
             },
             options: { responsive: true, maintainAspectRatio: false },
