@@ -23,8 +23,7 @@
             <div class="grid gap-4 sm:grid-cols-2">
                 {% for item in totales_moneda %}
                 <div class="rounded-2xl border border-white/10 bg-white/8 p-5 backdrop-blur-sm">
-                    <p class="text-xs font-semibold uppercase tracking-[0.2em] text-cyan-200">Patrimonio {{ item.codigo
-                        }}</p>
+                    <p class="text-xs font-semibold uppercase tracking-[0.2em] text-cyan-200">Patrimonio {{ item.codigo }}</p>
                     <p class="mt-2 text-2xl font-bold">{{ item.simbolo }} {{ item.total|floatformat:2 }}</p>
                     <p class="mt-1 text-xs text-slate-300">Activos propios vigentes en {{ item.codigo }}.</p>
                 </div>
@@ -148,8 +147,7 @@
                         <td class="px-4 py-3 text-right text-emerald-700">{{ emp.disponibles }}</td>
                         <td class="px-4 py-3 text-right text-amber-700">{{ emp.arrendados }}</td>
                         <td class="px-4 py-3 text-right font-medium text-slate-700">{{ emp.tasa_ocupacion }}%</td>
-                        <td class="px-4 py-3 text-right font-semibold text-slate-900">{{ emp.moneda_simbolo }} {{
-                            emp.valor_total|floatformat:2 }} {{ emp.moneda_codigo }}</td>
+                        <td class="px-4 py-3 text-right font-semibold text-slate-900">{{ emp.moneda_simbolo }} {{ emp.valor_total|floatformat:2 }} {{ emp.moneda_codigo }}</td>
                     </tr>
                     {% endfor %}
                 </tbody>
