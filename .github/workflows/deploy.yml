@@ -90,7 +90,7 @@ jobs:
       - name: Desplegar por SSH en EC2
         uses: appleboy/ssh-action@v1.2.0
         with:
-          host: ${{ secrets.EC2_HOST }}
+          host: ${{ secrets.EC2_HOST2 }}
           username: ${{ secrets.EC2_USER }}
           key: ${{ secrets.EC2_SSH_KEY }}
           script: |
@@ -134,7 +134,7 @@ jobs:
 
             # 4. Completar /etc/controlactivosti/controlactivosti.env si tiene valores vacios
             ENV_FILE="/etc/controlactivosti/controlactivosti.env"
-            sudo env ENV_FILE="$ENV_FILE" DB_PASS="$DB_PASS" EC2_HOST_VAL="${{ secrets.EC2_HOST }}" /opt/controlactivosti/venv/bin/python - <<'PYEOF'
+            sudo env ENV_FILE="$ENV_FILE" DB_PASS="$DB_PASS" EC2_HOST_VAL="${{ secrets.EC2_HOST2 }}" /opt/controlactivosti/venv/bin/python - <<'PYEOF'
             import os
             import secrets
             from pathlib import Path
