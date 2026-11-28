@@ -26,6 +26,13 @@
             <p class="mt-1 text-xs text-violet-700">Se copiaron los datos de la ficha y sus atributos. El tipo está bloqueado y las fotos no se copiarán.</p>
         </div>
     {% endif %}
+    {% if desde_agente %}
+        <input type="hidden" name="equipo_agente_id" value="{{ equipo_agente.pk }}">
+        <div class="rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-900">
+            <p class="font-semibold">Prellenado desde GLPI-Agent — {{ equipo_agente.hostname|default:equipo_agente.device_id }} (Serial: {{ equipo_agente.serial|default:"S/N" }})</p>
+            <p class="mt-1 text-xs text-emerald-800">Se cargaron las especificaciones técnicas detectadas por el agente. Completa los datos administrativos (ubicación, SAP, factura, valor) y al guardar quedará vinculado automáticamente.</p>
+        </div>
+    {% endif %}
 
     {% if borrador_activo_habilitado %}
     <div class="rounded-xl border border-cyan-200 bg-cyan-50 px-4 py-3 text-sm text-cyan-900" data-draft-panel>

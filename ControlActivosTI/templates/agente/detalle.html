@@ -1,0 +1,134 @@
+{% extends "base.html" %}
+
+{% block title %}{{ equipo.hostname|default:equipo.device_id }} | Agente GLPI{% endblock %}
+
+{% block content %}
+<div class="space-y-6">
+    <div class="flex flex-wrap items-start justify-between gap-4">
+        <div>
+            <a href="{% url 'agente:lista' %}" class="text-xs font-semibold text-cyan-600 hover:underline">&larr; Volver a equipos reportados</a>
+            <h1 class="mt-2 text-2xl font-bold text-slate-900">{{ equipo.hostname|default:equipo.device_id }}</h1>
+            <p class="text-sm text-slate-500">Device ID: {{ equipo.device_id }} &middot; Serial: {{ equipo.serial|default:"S/N" }}</p>
+        </div>
+
+        <div class="flex flex-wrap items-center gap-2">
+            {% if equipo.estado_conciliacion == "DESCUBIERTO" and not es_visor_global %}
+                <a href="{% url 'activos:nuevo' %}?equipo_agente={{ equipo.pk }}" class="rounded-xl bg-emerald-600 px-4 py-2 text-sm font-semibold text-white shadow-sm hover:bg-emerald-700">
+                    + Agregar como Activo
+                </a>
+                <a href="{% url 'agente:vincular' equipo.pk %}" class="rounded-xl border border-cyan-200 bg-cyan-50 px-4 py-2 text-sm font-semibold text-cyan-800 hover:bg-cyan-100">
+                    Vincular a existente
+                </a>
+                <form method="post" action="{% url 'agente:ignorar' equipo.pk %}" class="inline">
+                    {% csrf_token %}
+                    <input type="hidden" name="next" value="{% url 'agente:detalle' equipo.pk %}">
+                    <button type="submit" class="cursor-pointer rounded-xl border border-slate-300 bg-white px-4 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-50">
+                        Ignorar
+                    </button>
+                </form>
+            {% elif equipo.activo %}
+                <a href="{% url 'activos:detalle' equipo.activo.pk %}" class="rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-2 text-sm font-semibold text-emerald-800 hover:bg-emerald-100">
+                    Ver activo {{ equipo.activo.codigo }}
+                </a>
+                {% if not es_visor_global %}
+                    <form method="post" action="{% url 'agente:desvincular' equipo.pk %}" class="inline">
+                        {% csrf_token %}
+                        <button type="submit" class="cursor-pointer rounded-xl border border-rose-200 bg-rose-50 px-4 py-2 text-sm font-semibold text-rose-700 hover:bg-rose-100">
+                            Desvincular
+                        </button>
+                    </form>
+                {% endif %}
+            {% elif equipo.estado_conciliacion == "IGNORADO" and not es_visor_global %}
+                <form method="post" action="{% url 'agente:ignorar' equipo.pk %}" class="inline">
+                    {% csrf_token %}
+                    <input type="hidden" name="next" value="{% url 'agente:detalle' equipo.pk %}">
+                    <button type="submit" class="cursor-pointer rounded-xl border border-amber-200 bg-amber-50 px-4 py-2 text-sm font-semibold text-amber-800 hover:bg-amber-100">
+                        Restaurar a Descubierto
+                    </button>
+                </form>
+            {% endif %}
+        </div>
+    </div>
+
+    {% if equipo.activo and diferencias_hardware and not es_visor_global %}
+    <div class="rounded-2xl border border-amber-200 bg-amber-50 p-5 shadow-sm">
+        <div class="flex flex-wrap items-center justify-between gap-4">
+            <div>
+                <p class="text-sm font-bold text-amber-900">Diferencias detectadas respecto al activo {{ equipo.activo.codigo }}</p>
+                <ul class="mt-2 space-y-1 text-xs text-amber-800">
+                    {% for diff in diferencias_hardware %}
+                    <li><strong>{{ diff.etiqueta }}:</strong> {{ diff.actual }} &rarr; <span class="font-semibold">{{ diff.agente }}</span></li>
+                    {% endfor %}
+                </ul>
+            </div>
+            <form method="post" action="{% url 'agente:sincronizar' equipo.pk %}">
+                {% csrf_token %}
+                <input type="hidden" name="next" value="{% url 'agente:detalle' equipo.pk %}">
+                <button type="submit" class="cursor-pointer rounded-xl bg-amber-600 px-4 py-2 text-sm font-semibold text-white hover:bg-amber-700">
+                    Sincronizar especificaciones
+                </button>
+            </form>
+        </div>
+    </div>
+    {% endif %}
+
+    <div class="grid gap-4 md:grid-cols-2">
+        <div class="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
+            <h2 class="text-sm font-bold uppercase tracking-wider text-slate-700">Resumen de hardware</h2>
+            <dl class="mt-4 grid grid-cols-2 gap-3 text-sm">
+                <div><dt class="text-xs text-slate-500">Marca</dt><dd class="font-medium text-slate-900">{{ equipo.marca|default:"-" }}</dd></div>
+                <div><dt class="text-xs text-slate-500">Modelo</dt><dd class="font-medium text-slate-900">{{ equipo.modelo|default:"-" }}</dd></div>
+                <div><dt class="text-xs text-slate-500">Serial</dt><dd class="font-medium text-slate-900">{{ equipo.serial|default:"-" }}</dd></div>
+                <div><dt class="text-xs text-slate-500">UUID</dt><dd class="break-all font-mono text-xs text-slate-700">{{ equipo.uuid|default:"-" }}</dd></div>
+                <div class="col-span-2"><dt class="text-xs text-slate-500">CPU</dt><dd class="font-medium text-slate-900">{{ equipo.cpu|default:"-" }}</dd></div>
+                <div><dt class="text-xs text-slate-500">RAM</dt><dd class="font-medium text-slate-900">{{ equipo.ram_texto|default:"-" }}</dd></div>
+                <div><dt class="text-xs text-slate-500">Almacenamiento</dt><dd class="font-medium text-slate-900">{{ equipo.disco_texto|default:"-" }}</dd></div>
+            </dl>
+        </div>
+
+        <div class="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
+            <h2 class="text-sm font-bold uppercase tracking-wider text-slate-700">Sistema y red</h2>
+            <dl class="mt-4 grid grid-cols-2 gap-3 text-sm">
+                <div class="col-span-2"><dt class="text-xs text-slate-500">Sistema operativo</dt><dd class="font-medium text-slate-900">{{ equipo.sistema_operativo|default:"-" }}</dd></div>
+                <div><dt class="text-xs text-slate-500">Último usuario</dt><dd class="font-medium text-slate-900">{{ equipo.usuario_actual|default:"-" }}</dd></div>
+                <div><dt class="text-xs text-slate-500">Tag</dt><dd class="font-medium text-slate-900">{{ equipo.tag|default:"-" }}</dd></div>
+                <div><dt class="text-xs text-slate-500">IP principal</dt><dd class="font-mono text-xs text-slate-900">{{ equipo.ip_principal|default:"-" }}</dd></div>
+                <div><dt class="text-xs text-slate-500">MAC principal</dt><dd class="font-mono text-xs text-slate-900">{{ equipo.mac_principal|default:"-" }}</dd></div>
+                <div><dt class="text-xs text-slate-500">Último reporte</dt><dd class="text-xs text-slate-700">{{ equipo.ultimo_reporte|date:"d/m/Y H:i:s" }}</dd></div>
+                <div><dt class="text-xs text-slate-500">Total reportes</dt><dd class="font-medium text-slate-900">{{ equipo.total_reportes }}</dd></div>
+            </dl>
+        </div>
+    </div>
+
+    {% if softwares %}
+    <div class="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
+        <h2 class="text-sm font-bold uppercase tracking-wider text-slate-700">Software instalado (primeros {{ softwares|length }} de {{ equipo.total_software }})</h2>
+        <div class="mt-3 max-h-80 overflow-y-auto">
+            <table class="min-w-full divide-y divide-slate-200 text-xs">
+                <thead class="bg-slate-50 text-left font-semibold uppercase text-slate-500">
+                    <tr>
+                        <th class="px-3 py-2">Nombre</th>
+                        <th class="px-3 py-2">Versión</th>
+                        <th class="px-3 py-2">Fabricante</th>
+                    </tr>
+                </thead>
+                <tbody class="divide-y divide-slate-100">
+                    {% for sw in softwares %}
+                    <tr>
+                        <td class="px-3 py-1.5 font-medium text-slate-800">{{ sw.name|default:"-" }}</td>
+                        <td class="px-3 py-1.5 text-slate-600">{{ sw.version|default:"-" }}</td>
+                        <td class="px-3 py-1.5 text-slate-500">{{ sw.publisher|default:"-" }}</td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+    </div>
+    {% endif %}
+
+    <details class="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
+        <summary class="cursor-pointer text-sm font-bold uppercase tracking-wider text-slate-700">Ver payload JSON completo</summary>
+        <pre class="mt-4 max-h-96 overflow-auto rounded-xl bg-slate-950 p-4 text-xs text-cyan-200"><code>{{ payload_pretty }}</code></pre>
+    </details>
+</div>
+{% endblock %}

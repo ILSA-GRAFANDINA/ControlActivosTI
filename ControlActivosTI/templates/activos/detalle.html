@@ -172,6 +172,70 @@
 
     {% include "activos/_caracteristicas_especificas.html" %}
 
+    {% if equipo_agente %}
+    <div class="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
+        <div class="flex flex-wrap items-center justify-between gap-3">
+            <div>
+                <p class="text-xs font-semibold uppercase tracking-wider text-cyan-600">Telemetría GLPI-Agent</p>
+                <h3 class="mt-1 text-lg font-bold text-slate-900">{{ equipo_agente.hostname|default:equipo_agente.device_id }}</h3>
+            </div>
+            <div class="flex flex-wrap items-center gap-2">
+                <span class="rounded-full bg-emerald-100 px-3 py-1 text-xs font-semibold text-emerald-800">Agente vinculado</span>
+                <a href="{% url 'agente:detalle' equipo_agente.pk %}" class="rounded-xl border border-slate-200 bg-slate-50 px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-100">
+                    Ver inventario del agente
+                </a>
+            </div>
+        </div>
+
+        <div class="mt-4 grid gap-4 text-sm sm:grid-cols-2 lg:grid-cols-4">
+            <div>
+                <p class="text-xs text-slate-500">Último reporte</p>
+                <p class="font-medium text-slate-900">{{ equipo_agente.ultimo_reporte|date:"d/m/Y H:i" }}</p>
+            </div>
+            <div>
+                <p class="text-xs text-slate-500">Usuario en Windows</p>
+                <p class="font-medium text-slate-900">{{ equipo_agente.usuario_actual|default:"-" }}</p>
+            </div>
+            <div>
+                <p class="text-xs text-slate-500">IP / Tag</p>
+                <p class="font-mono text-xs text-slate-900">{{ equipo_agente.ip_principal|default:"-" }}{% if equipo_agente.tag %} &middot; {{ equipo_agente.tag }}{% endif %}</p>
+            </div>
+            <div>
+                <p class="text-xs text-slate-500">Software detectado</p>
+                <p class="font-medium text-slate-900">{{ equipo_agente.total_software }} programa(s)</p>
+            </div>
+        </div>
+
+        {% if diferencias_agente %}
+        <div class="mt-5 rounded-xl border border-amber-200 bg-amber-50 p-4">
+            <div class="flex flex-wrap items-center justify-between gap-4">
+                <div>
+                    <p class="text-sm font-semibold text-amber-900">El agente detectó diferencias en las especificaciones técnicas</p>
+                    <ul class="mt-2 space-y-1 text-xs text-amber-800">
+                        {% for diff in diferencias_agente %}
+                        <li><strong>{{ diff.etiqueta }}:</strong> {{ diff.actual }} &rarr; <span class="font-semibold">{{ diff.agente }}</span></li>
+                        {% endfor %}
+                    </ul>
+                </div>
+                {% if not es_visor_global %}
+                <form method="post" action="{% url 'agente:sincronizar' equipo_agente.pk %}">
+                    {% csrf_token %}
+                    <input type="hidden" name="next" value="{% url 'activos:detalle' activo.pk %}">
+                    <button type="submit" class="cursor-pointer rounded-xl bg-amber-600 px-4 py-2 text-xs font-semibold text-white shadow-sm hover:bg-amber-700">
+                        Sincronizar especificaciones
+                    </button>
+                </form>
+                {% endif %}
+            </div>
+        </div>
+        {% else %}
+        <p class="mt-4 text-xs font-medium text-emerald-700">
+            Especificaciones técnicas (CPU, RAM, Disco y SO) sincronizadas con el último reporte del agente.
+        </p>
+        {% endif %}
+    </div>
+    {% endif %}
+
     <div class="grid gap-6 lg:grid-cols-3">
         <div class="rounded-2xl border border-slate-200 bg-white shadow-sm lg:col-span-2">
             <div class="border-b border-slate-200 px-6 py-4">
