@@ -14,6 +14,11 @@ from django.views import View
 from django.views.generic import CreateView, DetailView, ListView, TemplateView
 
 from apps.accounts.scope import ReadOnlyGlobalGuardMixin, filter_by_pais
+from apps.agente.models import EquipoAgente
+from apps.agente.services import (
+    calcular_diferencias_hardware,
+    datos_iniciales_activo_desde_agente,
+)
 from apps.asignaciones.models import AsignacionDetalle
 from apps.auditoria.models import RegistroAuditoria
 from apps.auditoria.services import registrar_evento
@@ -614,6 +619,8 @@ class ActivoCreateView(LoginRequiredMixin, ReadOnlyGlobalGuardMixin, CreateView)
     edit_pk_field_name = "activo_id"
     copy_param_name = "basado_en"
     copy_pk_field_name = "activo_base_id"
+    agent_param_name = "equipo_agente"
+    agent_pk_field_name = "equipo_agente_id"
 
     def _get_activo_en_edicion(self):
         raw_pk = (
@@ -672,9 +679,22 @@ class ActivoCreateView(LoginRequiredMixin, ReadOnlyGlobalGuardMixin, CreateView)
             .first()
         )
 
+    def _get_equipo_agente(self):
+        if getattr(self, "activo_en_edicion", None) or getattr(self, "activo_base", None):
+            return None
+        raw_pk = (
+            self.request.POST.get(self.agent_pk_field_name)
+            or self.request.GET.get(self.agent_param_name)
+            or ""
+        ).strip()
+        if not raw_pk.isdigit():
+            return None
+        return EquipoAgente.objects.filter(pk=raw_pk, activo__isnull=True).first()
+
     def dispatch(self, request, *args, **kwargs):
         self.activo_en_edicion = self._get_activo_en_edicion()
         self.activo_base = self._get_activo_base()
+        self.equipo_agente = self._get_equipo_agente()
         self.object = None
         return super().dispatch(request, *args, **kwargs)
 
@@ -682,6 +702,7 @@ class ActivoCreateView(LoginRequiredMixin, ReadOnlyGlobalGuardMixin, CreateView)
         if (
             not self.activo_en_edicion
             and not self.activo_base
+            and not self.equipo_agente
             and request.GET.get("modo") != "cero"
         ):
             return render(
@@ -723,6 +744,10 @@ class ActivoCreateView(LoginRequiredMixin, ReadOnlyGlobalGuardMixin, CreateView)
             kwargs["initial"] = initial
             kwargs["activo_base"] = activo_base
             kwargs["bloquear_tipo"] = True
+        elif getattr(self, "equipo_agente", None) and not activo_en_edicion:
+            kwargs["initial"] = datos_iniciales_activo_desde_agente(
+                self.equipo_agente, self.request.user
+            )
         return kwargs
 
     def get_formset(self, data=None, files=None):
@@ -747,13 +772,18 @@ class ActivoCreateView(LoginRequiredMixin, ReadOnlyGlobalGuardMixin, CreateView)
         activo_contextual = self._get_activo_contextual()
         context["es_edicion"] = bool(activo_contextual)
         activo_base = getattr(self, "activo_base", None)
+        equipo_agente = getattr(self, "equipo_agente", None)
         context["es_copia"] = bool(activo_base and not activo_contextual)
         context["activo_base"] = activo_base
+        context["desde_agente"] = bool(equipo_agente and not activo_contextual)
+        context["equipo_agente"] = equipo_agente
         context["titulo_formulario"] = (
             "Editar activo"
             if activo_contextual
             else "Nuevo activo basado en otro"
             if activo_base
+            else "Nuevo activo desde GLPI-Agent"
+            if equipo_agente
             else "Nuevo activo"
         )
         context["subtitulo_formulario"] = (
@@ -762,7 +792,11 @@ class ActivoCreateView(LoginRequiredMixin, ReadOnlyGlobalGuardMixin, CreateView)
             else (
                 f"Revisa los datos copiados de {activo_base.codigo}. Las fotos no se copiaran."
                 if activo_base
-                else "Registra la ficha del equipo y, si quieres, sus imagenes iniciales."
+                else (
+                    f"Especificaciones prellenadas desde {equipo_agente.hostname or equipo_agente.device_id}. Completa los datos administrativos y guarda para vincularlo."
+                    if equipo_agente
+                    else "Registra la ficha del equipo y, si quieres, sus imagenes iniciales."
+                )
             )
         )
         context["texto_submit"] = "Guardar cambios" if activo_contextual else "Guardar activo"
@@ -770,6 +804,8 @@ class ActivoCreateView(LoginRequiredMixin, ReadOnlyGlobalGuardMixin, CreateView)
         context["volver_url"] = (
             reverse("activos:detalle", args=[activo_contextual.pk])
             if activo_contextual
+            else reverse("agente:lista")
+            if equipo_agente
             else reverse("activos:lista")
         )
         context["form_action_url"] = (
@@ -778,21 +814,32 @@ class ActivoCreateView(LoginRequiredMixin, ReadOnlyGlobalGuardMixin, CreateView)
             else (
                 f"{reverse('activos:nuevo')}?{self.copy_param_name}={activo_base.pk}"
                 if activo_base
-                else reverse("activos:nuevo")
+                else (
+                    f"{reverse('activos:nuevo')}?{self.agent_param_name}={equipo_agente.pk}"
+                    if equipo_agente
+                    else reverse("activos:nuevo")
+                )
             )
         )
         context["activo_edicion_id"] = activo_contextual.pk if activo_contextual else None
         context["activo_edicion_tipo_id"] = (
             activo_contextual.tipo_activo_id if activo_contextual else None
         )
-        context["borrador_activo_habilitado"] = not activo_contextual and not activo_base
+        context["borrador_activo_habilitado"] = (
+            not activo_contextual and not activo_base and not equipo_agente
+        )
         context["restaurar_borrador_activo"] = (
-            not activo_contextual and not activo_base and self.request.method == "GET"
+            not activo_contextual
+            and not activo_base
+            and not equipo_agente
+            and self.request.method == "GET"
         )
         return context
 
     def post(self, request, *args, **kwargs):
         self.activo_en_edicion = self._get_activo_en_edicion()
+        self.activo_base = self._get_activo_base()
+        self.equipo_agente = self._get_equipo_agente()
         self.object = None
         form = self.get_form()
         formset = self.get_formset(request.POST, request.FILES)
@@ -879,6 +926,14 @@ class ActivoCreateView(LoginRequiredMixin, ReadOnlyGlobalGuardMixin, CreateView)
                     self.object, self.request.user, cambios_relevantes
                 )
             else:
+                if getattr(self, "equipo_agente", None) and not self.equipo_agente.activo_id:
+                    self.equipo_agente.activo = self.object
+                    self.equipo_agente.estado_conciliacion = (
+                        EquipoAgente.EstadoConciliacion.VINCULADO
+                    )
+                    self.equipo_agente.save(
+                        update_fields=["activo", "estado_conciliacion", "ultimo_reporte"]
+                    )
                 NotificationService.activo_creado(self.object, self.request.user)
         messages.success(
             self.request,
@@ -1076,6 +1131,11 @@ class ActivoDetailView(LoginRequiredMixin, DetailView):
         context["calculo_depreciacion"] = DepreciationService.calcular(activo)
         context["mostrar_valor_residual"] = configuracion_depreciacion.mostrar_valor_residual
         context["vida_util_texto"] = "3 años"
+        equipo_agente = getattr(activo, "equipo_agente", None)
+        context["equipo_agente"] = equipo_agente
+        context["diferencias_agente"] = (
+            calcular_diferencias_hardware(equipo_agente, activo) if equipo_agente else []
+        )
         return context
 
 
