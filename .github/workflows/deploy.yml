@@ -1,10 +1,13 @@
-name: CD - ControlActivosTI (Instancia EC2)
+name: CI/CD - ControlActivosTI
 
 on:
   push:
     branches:
       - develop
       - tenant
+  pull_request:
+    branches:
+      - main
 
 jobs:
   lint:
@@ -15,11 +18,51 @@ jobs:
       - name: Descargar repositorio
         uses: actions/checkout@v4
 
-      - name: Verificar errores criticos de Python (bloqueante)
+      - name: Errores criticos de Python (bloqueante)
         uses: astral-sh/ruff-action@v3
         with:
           src: "ControlActivosTI"
-          args: "check --select E9,F63,F7,F82"
+          args: "check --config ControlActivosTI/pyproject.toml --select E9,F63,F7,F82"
+
+      - name: Revision completa de lint (informativo)
+        uses: astral-sh/ruff-action@v3
+        continue-on-error: true
+        with:
+          src: "ControlActivosTI"
+          args: "check --config ControlActivosTI/pyproject.toml"
+
+      - name: Revision de formato estilo Black (informativo)
+        uses: astral-sh/ruff-action@v3
+        continue-on-error: true
+        with:
+          src: "ControlActivosTI"
+          args: "format --check --config ControlActivosTI/pyproject.toml"
+
+  security:
+    name: Seguridad (pip-audit & Bandit/Ruff)
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Descargar repositorio
+        uses: actions/checkout@v4
+
+      - name: Configurar Python 3.12
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Auditar dependencias con pip-audit (informativo)
+        continue-on-error: true
+        run: |
+          pip install --quiet pip-audit
+          pip-audit -r ControlActivosTI/requirements.txt
+
+      - name: Analisis estatico de seguridad SAST (informativo)
+        uses: astral-sh/ruff-action@v3
+        continue-on-error: true
+        with:
+          src: "ControlActivosTI"
+          args: "check --config ControlActivosTI/pyproject.toml --select S --extend-exclude '**/tests*.py'"
 
   test:
     name: Pruebas Django & PostgreSQL
@@ -71,20 +114,28 @@ jobs:
       - name: Instalar dependencias
         run: |
           python -m pip install --upgrade pip
-          pip install -r requirements.txt
+          pip install -r requirements.txt coverage
 
-      - name: Verificar migraciones pendientes sin crear
+      - name: Verificar migraciones pendientes
         run: python manage.py makemigrations --check --dry-run
 
-      - name: Validar configuracion Django (check)
+      - name: Verificar configuracion de Django
         run: python manage.py check
 
-      - name: Ejecutar suite de pruebas
-        run: python manage.py test --verbosity=2
+      - name: Ejecutar suite de pruebas con cobertura
+        run: |
+          coverage run manage.py test --verbosity=2
+          coverage report
+          {
+            echo "## Cobertura de Pruebas (ControlActivosTI)"
+            echo ""
+            coverage report --format=markdown
+          } >> "$GITHUB_STEP_SUMMARY"
 
   deploy:
     name: Desplegar en EC2 (Ubuntu + Apache/Gunicorn)
-    needs: [lint, test]
+    needs: [lint, security, test]
+    if: github.event_name == 'push' && (github.ref_name == 'develop' || github.ref_name == 'tenant')
     runs-on: ubuntu-latest
 
     steps:
