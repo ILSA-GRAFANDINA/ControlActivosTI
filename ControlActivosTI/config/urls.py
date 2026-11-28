@@ -3,6 +3,8 @@ from django.conf.urls.static import static
 from django.contrib import admin
 from django.urls import include, path
 
+from apps.agente.views import GlpiAgentEndpointView
+
 from .admin2_views import (
     Admin2AtributoFormView,
     Admin2AtributoListView,
@@ -101,6 +103,8 @@ urlpatterns = [
     path("notificaciones/", include("apps.notificaciones.urls")),
     path("depreciacion/", include("apps.depreciacion.urls")),
     path("actas/", include("apps.actas.urls")),
+    path("agente/", include("apps.agente.urls")),
+    path("api/agente/", GlpiAgentEndpointView.as_view(), name="glpi-agent-endpoint"),
     path("media/<path:path>", ProtectedImageView.as_view(), name="protected-image"),
 ]
 

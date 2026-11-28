@@ -22,6 +22,7 @@ def required(name):
 
 
 SECRET_KEY = required("SECRET_KEY") or "django-insecure-development-only-change-me"
+ATTRIBUTE_ENCRYPTION_KEY = config("ATTRIBUTE_ENCRYPTION_KEY", default="")
 DEBUG = env_bool("DEBUG", default=not IS_PRODUCTION)
 if IS_PRODUCTION and DEBUG:
     raise ImproperlyConfigured("DEBUG debe ser False en produccion.")
@@ -50,6 +51,7 @@ INSTALLED_APPS = [
     "apps.auditoria",
     "apps.notificaciones",
     "apps.depreciacion",
+    "apps.agente",
 ]
 MIDDLEWARE = [
     "django.middleware.security.SecurityMiddleware",
@@ -159,6 +161,10 @@ NOTIFICATIONS_READ_RETENTION_DAYS = config(
 NOTIFICATIONS_UNREAD_RETENTION_DAYS = config(
     "NOTIFICATIONS_UNREAD_RETENTION_DAYS", default=365, cast=int
 )
+GLPI_AGENT_TOKEN = config("GLPI_AGENT_TOKEN", default="").strip()
+GLPI_AGENT_USERNAME = config("GLPI_AGENT_USERNAME", default="").strip()
+GLPI_AGENT_PASSWORD = config("GLPI_AGENT_PASSWORD", default="").strip()
+GLPI_AGENT_PROLOG_FREQ = config("GLPI_AGENT_PROLOG_FREQ", default=24, cast=int)
 
 USE_X_FORWARDED_HOST = IS_PRODUCTION
 SECURE_PROXY_SSL_HEADER = ("HTTP_X_FORWARDED_PROTO", "https")
