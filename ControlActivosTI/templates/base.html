@@ -87,6 +87,16 @@
                             </svg>
                             <span>Asignaciones</span>
                         </a>
+                        <a
+                            href="{% url 'agente:lista' %}"
+                            data-nav-label="Agente GLPI"
+                            class="flex items-center gap-3 rounded-xl px-4 py-3 text-sm font-medium transition {% if request.path|slice:':8' == '/agente/' %}bg-cyan-500/15 text-cyan-200 ring-1 ring-inset ring-cyan-400/30{% else %}text-slate-200 hover:bg-slate-800 hover:text-white{% endif %}"
+                        >
+                            <svg xmlns="http://www.w3.org/2000/svg" class="h-5 w-5 shrink-0" viewBox="0 0 20 20" fill="currentColor">
+                                <path d="M2 4.25A2.25 2.25 0 0 1 4.25 2h11.5A2.25 2.25 0 0 1 18 4.25v7.5A2.25 2.25 0 0 1 15.75 14h-4.5v2.25h2a.75.75 0 0 1 0 1.5h-6.5a.75.75 0 0 1 0-1.5h2V14h-4.5A2.25 2.25 0 0 1 2 11.75v-7.5Zm2.25-.75a.75.75 0 0 0-.75.75v7.5c0 .414.336.75.75.75h11.5a.75.75 0 0 0 .75-.75v-7.5a.75.75 0 0 0-.75-.75H4.25Z" />
+                            </svg>
+                            <span>Agente GLPI</span>
+                        </a>
                     </div>
                 </div>
 
