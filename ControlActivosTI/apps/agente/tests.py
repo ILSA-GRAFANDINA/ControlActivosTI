@@ -34,8 +34,9 @@ SAMPLE_JSON_INVENTORY = {
             }
         ],
         "operatingsystem": {
-            "name": "Microsoft Windows 11 Pro",
-            "version": "23H2",
+            "name": "Windows",
+            "full_name": "Microsoft Windows 11 Pro",
+            "version": "25H2",
         },
         "storages": [
             {"model": "Samsung PM9A1", "disksize": 512000, "type": "NVMe"}
@@ -79,6 +80,7 @@ class GlpiAgentEndpointTests(TestCase):
         self.assertEqual(equipo.marca, "Dell Inc.")
         self.assertEqual(equipo.modelo, "Latitude 5430")
         self.assertEqual(equipo.ram_texto, "16 GB")
+        self.assertEqual(equipo.sistema_operativo, "Windows 11 Pro 25H2")
         self.assertEqual(equipo.tag, "ILSA-EC")
         self.assertEqual(equipo.total_software, 2)
         self.assertEqual(equipo.total_reportes, 1)

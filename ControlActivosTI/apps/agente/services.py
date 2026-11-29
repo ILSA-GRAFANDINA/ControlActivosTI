@@ -148,6 +148,24 @@ def _extraer_tag(content):
     return ""
 
 
+def _extraer_sistema_operativo(os_info: dict, hardware: dict) -> str:
+    """Prioriza full_name/osname para conservar version y edicion (ej. Windows 11 Pro 25H2)."""
+    os_nombre = _clean_str(
+        os_info.get("full_name")
+        or os_info.get("fullname")
+        or hardware.get("osname")
+        or os_info.get("name"),
+        120,
+    )
+    if os_nombre.lower().startswith("microsoft windows"):
+        os_nombre = os_nombre[len("Microsoft ") :].strip()
+
+    os_version = _clean_str(os_info.get("version") or hardware.get("osversion"), 45)
+    if os_version and os_version.casefold() not in os_nombre.casefold():
+        return f"{os_nombre} {os_version}".strip()[:150]
+    return os_nombre[:150]
+
+
 def parsear_solicitud_agente(raw_bytes: bytes, content_encoding: str = "", content_type: str = ""):
     """Parsea un request JSON o XML de glpi-agent y devuelve (formato, accion, payload_dict)."""
     data = descomprimir_cuerpo(raw_bytes, content_encoding, content_type)
@@ -227,9 +245,7 @@ def procesar_inventario_glpi(payload: dict) -> EquipoAgente:
         if total_mem > 0:
             ram_mb = total_mem
 
-    os_nombre = _clean_str(os_info.get("name") or hardware.get("osname"), 100)
-    os_version = _clean_str(os_info.get("version") or hardware.get("osversion"), 45)
-    sistema_operativo = " ".join(p for p in (os_nombre, os_version) if p)[:150]
+    sistema_operativo = _extraer_sistema_operativo(os_info, hardware)
 
     usuario_actual = _clean_str(
         hardware.get("lastloggeduser") or hardware.get("userid"),
