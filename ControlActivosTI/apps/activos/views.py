@@ -49,6 +49,7 @@ class ActivoFilterMixin:
         "mostrar_eliminados",
     )
     FILTER_MULTI_FIELDS = (
+        "naturaleza",
         "estado",
         "disponibilidad",
         "tipo",
@@ -76,7 +77,13 @@ class ActivoFilterMixin:
             filtros[field] = value
         for field in self.FILTER_MULTI_FIELDS:
             values = [str(value).strip() for value in source.getlist(field)]
-            if field == "disponibilidad":
+            if field == "naturaleza":
+                values = [
+                    value.upper()
+                    for value in values
+                    if value.upper() in Activo.Naturaleza.values
+                ]
+            elif field == "disponibilidad":
                 values = [value for value in values if value in {"disponibles", "asignados"}]
             elif field == "modalidad_tenencia":
                 values = [value for value in values if value in Activo.ModalidadTenencia.values]
@@ -222,6 +229,10 @@ class ActivoFilterMixin:
                 | (criterio_configurado & coincidencia_valor)
             )
 
+        naturalezas = self.get_active_filters()["naturaleza"]
+        if naturalezas:
+            queryset = queryset.filter(naturaleza__in=naturalezas)
+
         estado_ids = self.get_active_filters()["estado"]
         if estado_ids:
             queryset = queryset.filter(estado_activo_id__in=estado_ids)
@@ -283,6 +294,9 @@ class ActivoFilterMixin:
         filtros = self.get_active_filters()
         return {
             "busqueda": filtros["q"],
+            "naturaleza_seleccionada": filtros["naturaleza"][0] if filtros["naturaleza"] else "",
+            "naturalezas_seleccionadas": filtros["naturaleza"],
+            "naturalezas_activo": Activo.Naturaleza.choices,
             "estado_seleccionado": filtros["estado"][0] if filtros["estado"] else "",
             "estados_seleccionados": filtros["estado"],
             "disponibilidad_seleccionada": filtros["disponibilidad"][0]
@@ -429,6 +443,7 @@ class ActivoListView(LoginRequiredMixin, ActivoFilterMixin, ListView):
     context_object_name = "activos"
 
     COLUMNAS_DISPONIBLES = [
+        ("naturaleza", "Naturaleza"),
         ("tipo_activo", "Tipo"),
         ("empresa", "Empresa"),
         ("ubicacion_fisica", "Ubicacion fisica"),
@@ -445,6 +460,7 @@ class ActivoListView(LoginRequiredMixin, ActivoFilterMixin, ListView):
         ("disco", "Disco"),
         ("sistema_operativo", "Sistema operativo"),
         ("fecha_compra", "Fecha de compra"),
+        ("fecha_vencimiento", "Vencimiento"),
         ("valor", "Valor de Compra"),
         ("estado_activo", "Estado"),
     ]
@@ -511,6 +527,7 @@ class ActivoListView(LoginRequiredMixin, ActivoFilterMixin, ListView):
         context["agrupar_por_estado"] = self.agrupar_por_estado
         context["hay_filtros_para_exportar"] = bool(
             context["busqueda"]
+            or context["naturaleza_seleccionada"]
             or context["estado_seleccionado"]
             or context["disponibilidad_seleccionada"]
             or context["tipos_seleccionados"]
@@ -691,10 +708,23 @@ class ActivoCreateView(LoginRequiredMixin, ReadOnlyGlobalGuardMixin, CreateView)
             return None
         return EquipoAgente.objects.filter(pk=raw_pk, activo__isnull=True).first()
 
+    def _get_naturaleza_solicitada(self):
+        if getattr(self, "activo_en_edicion", None):
+            return self.activo_en_edicion.naturaleza
+        if getattr(self, "activo_base", None):
+            return self.activo_base.naturaleza
+        if getattr(self, "equipo_agente", None):
+            return Activo.Naturaleza.TANGIBLE
+        raw = (
+            self.request.POST.get("naturaleza") or self.request.GET.get("naturaleza") or ""
+        ).strip().upper()
+        return raw if raw in Activo.Naturaleza.values else ""
+
     def dispatch(self, request, *args, **kwargs):
         self.activo_en_edicion = self._get_activo_en_edicion()
         self.activo_base = self._get_activo_base()
         self.equipo_agente = self._get_equipo_agente()
+        self.naturaleza_solicitada = self._get_naturaleza_solicitada()
         self.object = None
         return super().dispatch(request, *args, **kwargs)
 
@@ -705,13 +735,27 @@ class ActivoCreateView(LoginRequiredMixin, ReadOnlyGlobalGuardMixin, CreateView)
             and not self.equipo_agente
             and request.GET.get("modo") != "cero"
         ):
+            if not self.naturaleza_solicitada:
+                return render(
+                    request,
+                    "activos/nuevo_naturaleza.html",
+                    {
+                        "tangible_url": f"{reverse('activos:nuevo')}?naturaleza={Activo.Naturaleza.TANGIBLE}",
+                        "intangible_url": f"{reverse('activos:nuevo')}?naturaleza={Activo.Naturaleza.INTANGIBLE}",
+                        "volver_url": reverse("activos:lista"),
+                    },
+                )
+            naturaleza = self.naturaleza_solicitada
             return render(
                 request,
                 "activos/nuevo_opcion.html",
                 {
-                    "crear_desde_cero_url": f"{reverse('activos:nuevo')}?modo=cero",
-                    "seleccionar_base_url": reverse("activos:seleccionar-base"),
+                    "crear_desde_cero_url": f"{reverse('activos:nuevo')}?naturaleza={naturaleza}&modo=cero",
+                    "seleccionar_base_url": f"{reverse('activos:seleccionar-base')}?naturaleza={naturaleza}",
+                    "cambiar_naturaleza_url": reverse("activos:nuevo"),
                     "volver_url": reverse("activos:lista"),
+                    "naturaleza_etiqueta": Activo.Naturaleza(naturaleza).label,
+                    "es_intangible": naturaleza == Activo.Naturaleza.INTANGIBLE,
                 },
             )
         return super().get(request, *args, **kwargs)
@@ -723,6 +767,7 @@ class ActivoCreateView(LoginRequiredMixin, ReadOnlyGlobalGuardMixin, CreateView)
         kwargs = super().get_form_kwargs()
         kwargs["permitir_cambio_vigencia"] = False
         kwargs["usuario"] = self.request.user
+        kwargs["naturaleza"] = self.naturaleza_solicitada or Activo.Naturaleza.TANGIBLE
         activo_en_edicion = getattr(self, "activo_en_edicion", None)
         if activo_en_edicion and kwargs.get("instance") is None:
             kwargs["instance"] = activo_en_edicion
@@ -777,17 +822,31 @@ class ActivoCreateView(LoginRequiredMixin, ReadOnlyGlobalGuardMixin, CreateView)
         context["activo_base"] = activo_base
         context["desde_agente"] = bool(equipo_agente and not activo_contextual)
         context["equipo_agente"] = equipo_agente
-        context["titulo_formulario"] = (
-            "Editar activo"
+        naturaleza_activa = (
+            activo_contextual.naturaleza
             if activo_contextual
-            else "Nuevo activo basado en otro"
+            else activo_base.naturaleza
+            if activo_base
+            else Activo.Naturaleza.TANGIBLE
+            if equipo_agente
+            else (self.naturaleza_solicitada or Activo.Naturaleza.TANGIBLE)
+        )
+        es_intangible = naturaleza_activa == Activo.Naturaleza.INTANGIBLE
+        naturaleza_etiqueta = Activo.Naturaleza(naturaleza_activa).label
+        context["naturaleza_activa"] = naturaleza_activa
+        context["naturaleza_etiqueta"] = naturaleza_etiqueta
+        context["es_intangible"] = es_intangible
+        context["titulo_formulario"] = (
+            f"Editar activo {naturaleza_etiqueta.lower()}"
+            if activo_contextual
+            else f"Nuevo activo {naturaleza_etiqueta.lower()} basado en otro"
             if activo_base
             else "Nuevo activo desde GLPI-Agent"
             if equipo_agente
-            else "Nuevo activo"
+            else f"Nuevo activo {naturaleza_etiqueta.lower()}"
         )
         context["subtitulo_formulario"] = (
-            "Actualiza la ficha del equipo y, si quieres, sus imagenes asociadas."
+            "Actualiza la ficha del activo y sus datos asociados."
             if activo_contextual
             else (
                 f"Revisa los datos copiados de {activo_base.codigo}. Las fotos no se copiaran."
@@ -795,7 +854,11 @@ class ActivoCreateView(LoginRequiredMixin, ReadOnlyGlobalGuardMixin, CreateView)
                 else (
                     f"Especificaciones prellenadas desde {equipo_agente.hostname or equipo_agente.device_id}. Completa los datos administrativos y guarda para vincularlo."
                     if equipo_agente
-                    else "Registra la ficha del equipo y, si quieres, sus imagenes iniciales."
+                    else (
+                        "Registra una licencia, software, dominio o activo digital."
+                        if es_intangible
+                        else "Registra la ficha del equipo y, si quieres, sus imagenes iniciales."
+                    )
                 )
             )
         )
@@ -817,7 +880,7 @@ class ActivoCreateView(LoginRequiredMixin, ReadOnlyGlobalGuardMixin, CreateView)
                 else (
                     f"{reverse('activos:nuevo')}?{self.agent_param_name}={equipo_agente.pk}"
                     if equipo_agente
-                    else reverse("activos:nuevo")
+                    else f"{reverse('activos:nuevo')}?naturaleza={naturaleza_activa}&modo=cero"
                 )
             )
         )
@@ -840,11 +903,13 @@ class ActivoCreateView(LoginRequiredMixin, ReadOnlyGlobalGuardMixin, CreateView)
         self.activo_en_edicion = self._get_activo_en_edicion()
         self.activo_base = self._get_activo_base()
         self.equipo_agente = self._get_equipo_agente()
+        self.naturaleza_solicitada = self._get_naturaleza_solicitada()
         self.object = None
         form = self.get_form()
         formset = self.get_formset(request.POST, request.FILES)
+        formset_valido = True if form.es_intangible else formset.is_valid()
 
-        if form.is_valid() and formset.is_valid():
+        if form.is_valid() and formset_valido:
             return self.forms_valid(form, formset)
         return self.forms_invalid(form, formset)
 
@@ -866,6 +931,7 @@ class ActivoCreateView(LoginRequiredMixin, ReadOnlyGlobalGuardMixin, CreateView)
             "estado_activo",
             "empresa",
             "ubicacion_fisica",
+            "fecha_vencimiento",
             "activo",
             "proveedor",
             "factura_compra",
@@ -915,12 +981,13 @@ class ActivoCreateView(LoginRequiredMixin, ReadOnlyGlobalGuardMixin, CreateView)
                         "motivo": form.cleaned_data.get("motivo_cambio_tipo", ""),
                     },
                 )
-            fotos = formset.save(commit=False)
-            for foto in fotos:
-                if not foto.pk and not foto.imagen:
-                    continue
-                foto.activo = self.object
-                foto.save()
+            if not form.es_intangible:
+                fotos = formset.save(commit=False)
+                for foto in fotos:
+                    if not foto.pk and not foto.imagen:
+                        continue
+                    foto.activo = self.object
+                    foto.save()
             if es_edicion:
                 NotificationService.activo_cambiado(
                     self.object, self.request.user, cambios_relevantes
@@ -960,13 +1027,36 @@ class ActivoBaseSelectView(LoginRequiredMixin, ActivoFilterMixin, ListView):
     FILTER_SESSION_KEY = "activos_filtros_copia"
     persist_filter_state = False
 
+    def _get_naturaleza_fija(self):
+        raw = (self.request.GET.get("naturaleza") or "").strip().upper()
+        return raw if raw in Activo.Naturaleza.values else ""
+
     def get_queryset(self):
-        return self.get_filtered_queryset()
+        queryset = self.get_filtered_queryset()
+        naturaleza_fija = self._get_naturaleza_fija()
+        if naturaleza_fija:
+            queryset = queryset.filter(naturaleza=naturaleza_fija)
+        return queryset
 
     def get_context_data(self, **kwargs):
         context = super().get_context_data(**kwargs)
         context.update(self.get_filter_context())
-        context["volver_url"] = reverse("activos:nuevo")
+        naturaleza_fija = self._get_naturaleza_fija()
+        context["naturaleza_fija"] = naturaleza_fija
+        context["naturaleza_etiqueta"] = (
+            Activo.Naturaleza(naturaleza_fija).label if naturaleza_fija else ""
+        )
+        if naturaleza_fija:
+            context["tipos_activo"] = TipoActivo.objects.filter(
+                activo=True, naturaleza=naturaleza_fija
+            ).order_by("nombre")
+            context["volver_url"] = f"{reverse('activos:nuevo')}?naturaleza={naturaleza_fija}"
+            context["reset_url"] = (
+                f"{reverse('activos:seleccionar-base')}?naturaleza={naturaleza_fija}&reset=1"
+            )
+        else:
+            context["volver_url"] = reverse("activos:nuevo")
+            context["reset_url"] = f"{reverse('activos:seleccionar-base')}?reset=1"
         pagination_params = self.request.GET.copy()
         pagination_params.pop("page", None)
         encoded_params = pagination_params.urlencode()

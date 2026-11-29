@@ -6,7 +6,14 @@
 {% block content %}
 <div class="mb-6 flex flex-wrap items-center justify-between gap-4">
     <div>
-        <h2 class="text-xl font-semibold text-slate-900">¿Qué activo desea usar como base?</h2>
+        <div class="flex flex-wrap items-center gap-2">
+            <h2 class="text-xl font-semibold text-slate-900">¿Qué activo desea usar como base?</h2>
+            {% if naturaleza_etiqueta %}
+                <span class="rounded-full px-3 py-0.5 text-xs font-semibold {% if naturaleza_fija == 'INTANGIBLE' %}border border-indigo-200 bg-indigo-50 text-indigo-700{% else %}border border-cyan-200 bg-cyan-50 text-cyan-700{% endif %}">
+                    Solo {{ naturaleza_etiqueta }}s
+                </span>
+            {% endif %}
+        </div>
         <p class="mt-1 text-sm text-slate-500">Use la búsqueda y los filtros del inventario para encontrarlo.</p>
     </div>
     <a href="{{ volver_url }}" class="rounded-xl border border-slate-300 px-5 py-3 text-sm font-semibold text-slate-700 transition hover:bg-slate-50">Volver</a>
@@ -14,6 +21,7 @@
 
 <div class="mb-6 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm sm:p-5">
     <form method="get" class="space-y-4" data-scroll-to-results data-compact-filters data-asset-filters data-facturas-proveedor-url="{% url 'activos:facturas-proveedor-json' %}">
+        {% if naturaleza_fija %}<input type="hidden" name="naturaleza" value="{{ naturaleza_fija }}">{% endif %}
         <div class="flex flex-col gap-3 lg:flex-row lg:items-center">
             <div class="relative min-w-0 flex-1">
                 <label for="filtro-busqueda-base" class="sr-only">Buscar activos</label>
@@ -37,7 +45,7 @@
                         <div><p class="text-sm font-semibold text-slate-900">Filtrar activos</p><p class="mt-0.5 text-xs text-slate-500">Combina uno o varios criterios.</p></div>
                         <div class="asset-filter-header-actions flex items-center gap-3">
                             <div class="asset-filter-actions flex items-center gap-2 rounded-2xl bg-slate-50 p-1">
-                                <a href="{% url 'activos:seleccionar-base' %}?reset=1" class="asset-filter-reset rounded-xl border border-transparent px-3 py-2 text-xs font-semibold text-slate-700 transition">Restablecer</a>
+                                <a href="{{ reset_url }}" class="asset-filter-reset rounded-xl border border-transparent px-3 py-2 text-xs font-semibold text-slate-700 transition">Restablecer</a>
                                 <button type="submit" class="asset-filter-apply rounded-xl bg-cyan-600 px-5 py-2 text-xs font-semibold text-white shadow-sm transition hover:bg-cyan-700">Aplicar filtros</button>
                             </div>
                             <button type="button" data-filter-close class="asset-filter-close inline-flex h-9 w-9 items-center justify-center rounded-xl text-slate-500 transition" aria-label="Cerrar filtros"><svg xmlns="http://www.w3.org/2000/svg" class="h-5 w-5" viewBox="0 0 20 20" fill="currentColor"><path d="M4.47 4.47a.75.75 0 0 1 1.06 0L10 8.94l4.47-4.47a.75.75 0 1 1 1.06 1.06L11.06 10l4.47 4.47a.75.75 0 0 1-1.06 1.06L10 11.06l-4.47 4.47a.75.75 0 0 1-1.06-1.06L8.94 10 4.47 5.53a.75.75 0 0 1 0-1.06Z" /></svg></button>
@@ -81,7 +89,7 @@
             {% if 'asignados' in disponibilidades_seleccionadas %}<button type="button" data-remove-filter="disponibilidad" data-remove-value="asignados" class="inline-flex items-center gap-2 rounded-full border border-cyan-200 bg-cyan-50 px-3 py-1.5 text-xs font-medium text-cyan-700"><span>Asignados</span><span>×</span></button>{% endif %}
             {% for tipo in tipos_activo %}{% if tipo.pk|stringformat:"s" in tipos_seleccionados %}<button type="button" data-remove-filter="tipo" data-remove-value="{{ tipo.pk }}" class="inline-flex items-center gap-2 rounded-full border border-amber-200 bg-amber-50 px-3 py-1.5 text-xs font-medium text-amber-700"><span>Tipo: {{ tipo.nombre }}</span><span>×</span></button>{% endif %}{% endfor %}
             {% for empresa in empresas_activo %}{% if empresa.pk|stringformat:"s" in empresas_seleccionadas %}<button type="button" data-remove-filter="empresa" data-remove-value="{{ empresa.pk }}" class="inline-flex items-center gap-2 rounded-full border border-violet-200 bg-violet-50 px-3 py-1.5 text-xs font-medium text-violet-700"><span>Empresa: {{ empresa.nombre }}</span><span>×</span></button>{% endif %}{% endfor %}
-            <a href="{% url 'activos:seleccionar-base' %}?reset=1" class="text-xs font-semibold text-slate-500 hover:text-slate-700">Limpiar todos</a>
+            <a href="{{ reset_url }}" class="text-xs font-semibold text-slate-500 hover:text-slate-700">Limpiar todos</a>
         </div>
         {% endif %}
     </form>

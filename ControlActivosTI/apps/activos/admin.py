@@ -45,6 +45,7 @@ class ActivoAdmin(admin.ModelAdmin):
     form = ActivoAdminForm
     list_display = (
         "codigo",
+        "naturaleza",
         "tipo_activo",
         "empresa",
         "ubicacion_fisica",
@@ -57,6 +58,7 @@ class ActivoAdmin(admin.ModelAdmin):
         "serie",
         "codigo_sap",
         "fecha_compra",
+        "fecha_vencimiento",
         "valor",
         "incluir_en_depreciacion",
         "estado_activo",
@@ -84,6 +86,7 @@ class ActivoAdmin(admin.ModelAdmin):
         "disco",
     )
     list_filter = (
+        "naturaleza",
         "tipo_activo",
         "empresa",
         "ubicacion_fisica",

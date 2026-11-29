@@ -1272,15 +1272,19 @@ class ActivoExportViewTests(TestCase):
         headers = [cell.value for cell in worksheet[1]]
         self.assertIn("Valor de Compra", headers)
         self.assertIn("Empresa", headers)
+        self.assertIn("Naturaleza", headers)
+        self.assertIn("Fecha de vencimiento", headers)
         self.assertNotIn("Fotos", headers)
 
         rows = list(worksheet.iter_rows(min_row=2, values_only=True))
         self.assertEqual(len(rows), 1)
-        self.assertEqual(rows[0][0], self.activo_laptop.codigo)
-        self.assertEqual(rows[0][1], self.activo_laptop.tipo_activo.nombre)
-        self.assertEqual(rows[0][2], self.activo_laptop.empresa.nombre)
-        self.assertEqual(rows[0][12], self.activo_laptop.valor)
-        self.assertEqual(rows[0][14], "Si")
+        row_by_header = dict(zip(headers, rows[0]))
+        self.assertEqual(row_by_header["Codigo"], self.activo_laptop.codigo)
+        self.assertEqual(row_by_header["Tipo de activo"], self.activo_laptop.tipo_activo.nombre)
+        self.assertEqual(row_by_header["Empresa"], self.activo_laptop.empresa.nombre)
+        self.assertEqual(row_by_header["Valor de Compra"], self.activo_laptop.valor)
+        self.assertEqual(row_by_header["Activo en inventario"], "Si")
+        self.assertEqual(row_by_header["Naturaleza"], "Tangible")
 
     def test_export_does_not_overwrite_persisted_list_filters(self):
         self.client.force_login(self.user)
@@ -2028,3 +2032,127 @@ class ActivoVigenciaViewTests(TestCase):
         self.assertEqual(response.status_code, 302)
         self.activo.refresh_from_db()
         self.assertTrue(self.activo.activo)
+
+
+class ActivoNaturalezaTests(TestCase):
+    def setUp(self):
+        self.user = User.objects.create_user(username="nat_admin", password="password123")
+        self.tipo_tangible = TipoActivo.objects.create(
+            nombre="Laptop", naturaleza=TipoActivo.Naturaleza.TANGIBLE
+        )
+        self.tipo_intangible = TipoActivo.objects.create(
+            nombre="Licencia Software", naturaleza=TipoActivo.Naturaleza.INTANGIBLE
+        )
+        self.estado_disponible = EstadoActivo.objects.create(
+            nombre="Disponible", permite_asignacion=True
+        )
+        self.empresa = Empresa.objects.create(nombre="ILSA")
+        self.ubicacion = UbicacionFisicaActivo.objects.create(nombre="Oficina Central")
+
+    def test_nuevo_renders_step1_naturaleza_cards(self):
+        self.client.force_login(self.user)
+        response = self.client.get(reverse("activos:nuevo"))
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, "Tangible")
+        self.assertContains(response, "Intangible")
+        self.assertContains(response, "?naturaleza=TANGIBLE")
+        self.assertContains(response, "?naturaleza=INTANGIBLE")
+
+    def test_nuevo_with_naturaleza_renders_step2_cards(self):
+        self.client.force_login(self.user)
+        response = self.client.get(reverse("activos:nuevo"), {"naturaleza": "INTANGIBLE"})
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, "Empezar desde 0")
+        self.assertContains(response, "Basarse en uno ya creado")
+        self.assertContains(response, "naturaleza=INTANGIBLE&amp;modo=cero")
+        self.assertContains(response, "seleccionar-base/?naturaleza=INTANGIBLE")
+
+    def test_create_intangible_asset_without_ubicacion_and_with_vencimiento(self):
+        self.client.force_login(self.user)
+        get_response = self.client.get(
+            reverse("activos:nuevo"), {"naturaleza": "INTANGIBLE", "modo": "cero"}
+        )
+        self.assertEqual(get_response.status_code, 200)
+        self.assertNotContains(get_response, "Fotos del activo")
+
+        response = self.client.post(
+            f"{reverse('activos:nuevo')}?naturaleza=INTANGIBLE&modo=cero",
+            {
+                "naturaleza": "INTANGIBLE",
+                "tipo_activo": self.tipo_intangible.pk,
+                "estado_activo": self.estado_disponible.pk,
+                "empresa": self.empresa.pk,
+                "modalidad_tenencia": Activo.ModalidadTenencia.PROPIO,
+                "marca": "Microsoft",
+                "modelo": "365 Business Standard",
+                "serie": "SUB-2026-001",
+                "fecha_compra": "2026-01-15",
+                "fecha_vencimiento": "2027-01-15",
+                "valor": "150.00",
+            },
+        )
+        self.assertEqual(response.status_code, 302)
+        activo = Activo.objects.get(serie="SUB-2026-001")
+        self.assertEqual(activo.naturaleza, Activo.Naturaleza.INTANGIBLE)
+        self.assertIsNone(activo.ubicacion_fisica)
+        self.assertEqual(activo.fecha_vencimiento, date(2027, 1, 15))
+        self.assertFalse(activo.incluir_en_depreciacion)
+
+    def test_naturaleza_immutable_and_matches_tipo_activo(self):
+        activo = Activo.objects.create(
+            naturaleza=Activo.Naturaleza.INTANGIBLE,
+            tipo_activo=self.tipo_intangible,
+            estado_activo=self.estado_disponible,
+            empresa=self.empresa,
+            marca="Adobe",
+            modelo="Creative Cloud",
+            serie="ADOBE-001",
+        )
+        activo.naturaleza = Activo.Naturaleza.TANGIBLE
+        with self.assertRaises(ValidationError) as ctx:
+            activo.full_clean()
+        self.assertIn("naturaleza", ctx.exception.message_dict)
+
+        with self.assertRaises(ValidationError) as ctx_mismatch:
+            Activo.objects.create(
+                naturaleza=Activo.Naturaleza.INTANGIBLE,
+                tipo_activo=self.tipo_tangible,
+                estado_activo=self.estado_disponible,
+                empresa=self.empresa,
+                marca="Dell",
+                modelo="Latitude",
+                serie="MISMATCH-001",
+            )
+        self.assertIn("tipo_activo", ctx_mismatch.exception.message_dict)
+
+    def test_list_and_seleccionar_base_filter_by_naturaleza(self):
+        activo_tangible = Activo.objects.create(
+            naturaleza=Activo.Naturaleza.TANGIBLE,
+            tipo_activo=self.tipo_tangible,
+            estado_activo=self.estado_disponible,
+            empresa=self.empresa,
+            ubicacion_fisica=self.ubicacion,
+            marca="Dell",
+            modelo="XPS",
+            serie="TANG-001",
+        )
+        activo_intangible = Activo.objects.create(
+            naturaleza=Activo.Naturaleza.INTANGIBLE,
+            tipo_activo=self.tipo_intangible,
+            estado_activo=self.estado_disponible,
+            empresa=self.empresa,
+            marca="Microsoft",
+            modelo="Visio",
+            serie="INTANG-001",
+        )
+        self.client.force_login(self.user)
+
+        lista_resp = self.client.get(reverse("activos:lista"), {"naturaleza": "INTANGIBLE"})
+        self.assertContains(lista_resp, activo_intangible.codigo)
+        self.assertNotContains(lista_resp, activo_tangible.codigo)
+
+        base_resp = self.client.get(
+            reverse("activos:seleccionar-base"), {"naturaleza": "INTANGIBLE"}
+        )
+        self.assertContains(base_resp, activo_intangible.codigo)
+        self.assertNotContains(base_resp, activo_tangible.codigo)

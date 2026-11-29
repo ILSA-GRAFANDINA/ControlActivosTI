@@ -31,6 +31,9 @@
         </div>
 
         <div class="flex flex-wrap items-center gap-2">
+            <span class="rounded-lg px-3 py-1 text-xs font-semibold {% if activo.es_intangible %}border border-indigo-200 bg-indigo-50 text-indigo-700{% else %}border border-cyan-200 bg-cyan-50 text-cyan-700{% endif %}">
+                {{ activo.get_naturaleza_display }}
+            </span>
             {% if not activo.activo %}
                 <span class="rounded-lg border border-slate-200 bg-slate-100 px-3 py-1 text-xs font-semibold text-slate-600">
                     Eliminado
@@ -71,21 +74,27 @@
 
             <div class="mt-6 grid gap-4 md:grid-cols-2 xl:grid-cols-3">
                 <div>
+                    <p class="text-sm text-slate-500">Naturaleza</p>
+                    <p class="font-medium text-slate-900">{{ activo.get_naturaleza_display }}</p>
+                </div>
+                <div>
                     <p class="text-sm text-slate-500">Tipo</p>
                     <p class="font-medium text-slate-900">{{ activo.tipo_activo }}</p>
                 </div>
                 <div>
-                    <p class="text-sm text-slate-500">Marca</p>
+                    <p class="text-sm text-slate-500">{% if activo.es_intangible %}Fabricante / Editor{% else %}Marca{% endif %}</p>
                     <p class="font-medium text-slate-900">{{ activo.marca }}</p>
                 </div>
                 <div>
                     <p class="text-sm text-slate-500">Empresa</p>
                     <p class="font-medium text-slate-900">{{ activo.empresa|default:"-" }}</p>
                 </div>
+                {% if not activo.es_intangible or activo.ubicacion_fisica %}
                 <div>
                     <p class="text-sm text-slate-500">Ubicacion fisica</p>
                     <p class="font-medium text-slate-900">{{ activo.ubicacion_fisica|default:"-" }}</p>
                 </div>
+                {% endif %}
                 <div>
                     <p class="text-sm text-slate-500">Proveedor de adquisicion</p>
                     {% if activo.proveedor %}{% if perms.proveedores.view_proveedor %}<a href="{% url 'proveedores:detalle' activo.proveedor.pk %}" class="font-medium text-cyan-700 hover:underline">{{ activo.proveedor }}</a>{% else %}<span class="font-medium text-slate-900">{{ activo.proveedor }}</span>{% endif %}{% if not activo.proveedor.activo %}<span class="ml-2 rounded bg-slate-100 px-2 py-0.5 text-xs text-slate-600">Inactivo</span>{% endif %}{% else %}<p class="font-medium text-slate-900">-</p>{% endif %}
@@ -107,11 +116,11 @@
                     {% if activo.proveedor_propietario %}{% if perms.proveedores.view_proveedor %}<a href="{% url 'proveedores:detalle' activo.proveedor_propietario.pk %}" class="font-medium text-cyan-700 hover:underline">{{ activo.proveedor_propietario }}</a>{% else %}<span class="font-medium text-slate-900">{{ activo.proveedor_propietario }}</span>{% endif %}{% if not activo.proveedor_propietario.activo %}<span class="ml-2 rounded bg-slate-100 px-2 py-0.5 text-xs text-slate-600">Inactivo</span>{% endif %}{% else %}<p class="font-medium text-slate-900">-</p>{% endif %}
                 </div>
                 <div>
-                    <p class="text-sm text-slate-500">Modelo</p>
+                    <p class="text-sm text-slate-500">{% if activo.es_intangible %}Plan / Edicion / Version{% else %}Modelo{% endif %}</p>
                     <p class="font-medium text-slate-900">{{ activo.modelo }}</p>
                 </div>
                 <div>
-                    <p class="text-sm text-slate-500">Serie</p>
+                    <p class="text-sm text-slate-500">{% if activo.es_intangible %}Clave / ID de suscripcion{% else %}Serie{% endif %}</p>
                     <p class="font-medium text-slate-900">{{ activo.serie|default:"S/N" }}</p>
                 </div>
                 {% if activo.requiere_codigo_sap or activo.codigo_sap %}
@@ -124,6 +133,18 @@
                     <p class="text-sm text-slate-500">Fecha de compra</p>
                     <p class="font-medium text-slate-900">{{ activo.fecha_compra|default:"-" }}</p>
                 </div>
+                {% if activo.es_intangible or activo.fecha_vencimiento %}
+                    <div>
+                        <p class="text-sm text-slate-500">Fecha de vencimiento</p>
+                        <p class="font-medium {% if activo.esta_vencido %}text-rose-600{% else %}text-slate-900{% endif %}">
+                            {% if activo.fecha_vencimiento %}
+                                {{ activo.fecha_vencimiento|date:"d/m/Y" }}{% if activo.esta_vencido %} (Vencido){% endif %}
+                            {% else %}
+                                Perpetua / Sin vencimiento
+                            {% endif %}
+                        </p>
+                    </div>
+                {% endif %}
                 <div>
                     <p class="text-sm text-slate-500">Valor de Compra</p>
                     <p class="font-medium text-slate-900">{% if activo.valor %}${{ activo.valor|floatformat:2 }}{% else %}-{% endif %}</p>

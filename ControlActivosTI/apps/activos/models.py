@@ -80,6 +80,10 @@ def ruta_foto_activo(instance, filename):
 
 
 class Activo(models.Model):
+    class Naturaleza(models.TextChoices):
+        TANGIBLE = "TANGIBLE", "Tangible"
+        INTANGIBLE = "INTANGIBLE", "Intangible"
+
     class ModalidadTenencia(models.TextChoices):
         PROPIO = "PROPIO", "Propio"
         ARRENDADO = "ARRENDADO", "Arrendado"
@@ -88,6 +92,13 @@ class Activo(models.Model):
         max_length=20,
         unique=True,
         editable=False,
+        db_index=True,
+    )
+    naturaleza = models.CharField(
+        "Naturaleza",
+        max_length=12,
+        choices=Naturaleza.choices,
+        default=Naturaleza.TANGIBLE,
         db_index=True,
     )
     tipo_activo = models.ForeignKey(
@@ -113,8 +124,10 @@ class Activo(models.Model):
         UbicacionFisicaActivo,
         on_delete=models.PROTECT,
         related_name="activos",
+        null=True,
+        blank=True,
         verbose_name="Ubicacion fisica",
-        help_text="Lugar fisico del activo dentro de la empresa.",
+        help_text="Lugar fisico del activo dentro de la empresa (obligatorio para activos tangibles).",
     )
     proveedor = models.ForeignKey(
         "proveedores.Proveedor",
@@ -169,6 +182,12 @@ class Activo(models.Model):
     disco = models.CharField(max_length=80, blank=True)
     sistema_operativo = models.CharField(max_length=50, blank=True, default="")
     fecha_compra = models.DateField(null=True, blank=True)
+    fecha_vencimiento = models.DateField(
+        null=True,
+        blank=True,
+        verbose_name="Fecha de vencimiento",
+        help_text="Opcional. Aplica para activos intangibles con renovacion o vigencia (licencias, dominios, certificados).",
+    )
     valor = models.DecimalField(
         max_digits=12,
         decimal_places=2,
@@ -205,6 +224,18 @@ class Activo(models.Model):
 
     def __str__(self):
         return f"{self.codigo} - {self.marca} {self.modelo}"
+
+    @property
+    def es_tangible(self):
+        return self.naturaleza == self.Naturaleza.TANGIBLE
+
+    @property
+    def es_intangible(self):
+        return self.naturaleza == self.Naturaleza.INTANGIBLE
+
+    @property
+    def esta_vencido(self):
+        return bool(self.fecha_vencimiento and self.fecha_vencimiento < timezone.localdate())
 
     @property
     def es_arrendado(self):
@@ -263,6 +294,8 @@ class Activo(models.Model):
         return self._caracteristicas_resumen_cache
 
     def requiere_codigo_sap(self):
+        if self.es_intangible:
+            return False
         nombre_tipo = self.tipo_activo.nombre if self.tipo_activo_id else ""
         return tipo_activo_requiere_codigo_sap(nombre_tipo)
 
@@ -309,6 +342,8 @@ class Activo(models.Model):
             contador += 1
 
     def requiere_especificaciones_tecnicas(self):
+        if self.es_intangible:
+            return False
         nombre_tipo = (self.tipo_activo.nombre if self.tipo_activo_id else "").strip().lower()
         return any(clave in nombre_tipo for clave in TIPOS_ACTIVO_CON_ESPECIFICACIONES)
 
@@ -337,6 +372,34 @@ class Activo(models.Model):
     def clean(self):
         super().clean()
         errores = {}
+
+        if self.pk:
+            naturaleza_anterior = (
+                type(self)
+                .objects.filter(pk=self.pk)
+                .values_list("naturaleza", flat=True)
+                .first()
+            )
+            if naturaleza_anterior and naturaleza_anterior != self.naturaleza:
+                errores["naturaleza"] = (
+                    "La naturaleza del activo no puede modificarse una vez creado."
+                )
+
+        if self.tipo_activo_id and self.tipo_activo.naturaleza != self.naturaleza:
+            errores["tipo_activo"] = (
+                f"El tipo seleccionado es {self.tipo_activo.get_naturaleza_display().lower()} "
+                f"y no coincide con la naturaleza {self.get_naturaleza_display().lower()} del activo."
+            )
+
+        if self.es_tangible and not self.ubicacion_fisica_id:
+            errores["ubicacion_fisica"] = (
+                "La ubicacion fisica es obligatoria para activos tangibles."
+            )
+
+        if self.fecha_compra and self.fecha_vencimiento and self.fecha_vencimiento < self.fecha_compra:
+            errores["fecha_vencimiento"] = (
+                "La fecha de vencimiento no puede ser anterior a la fecha de compra."
+            )
 
         if self.es_arrendado and not self.proveedor_propietario_id:
             errores["proveedor_propietario"] = (
@@ -391,11 +454,13 @@ class Activo(models.Model):
     def save(self, *args, **kwargs):
         if not self.serie or not self.serie.strip():
             self.serie = "S/N"
-        if not self.ubicacion_fisica_id:
+        if self.es_tangible and not self.ubicacion_fisica_id:
             self.ubicacion_fisica, _created = UbicacionFisicaActivo.objects.get_or_create(
                 nombre="Sin ubicacion definida",
                 defaults={"descripcion": "Valor inicial para activos pendientes de clasificar."},
             )
+        if self.es_tangible:
+            self.fecha_vencimiento = None
         self.limpiar_especificaciones_no_aplicables()
         self.limpiar_codigo_sap_no_aplicable()
         if self.factura_compra_id:

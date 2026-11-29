@@ -80,13 +80,38 @@ class ActivoAdminForm(forms.ModelForm):
         self.usuario = kwargs.pop("usuario", None)
         self.activo_base = kwargs.pop("activo_base", None)
         bloquear_tipo = kwargs.pop("bloquear_tipo", False)
+        naturaleza_param = kwargs.pop("naturaleza", None)
         super().__init__(*args, **kwargs)
         self.configuraciones_dinamicas = []
         self.nombres_campos_dinamicos = []
+
+        if self.instance and self.instance.pk:
+            self.naturaleza_activa = self.instance.naturaleza
+        elif self.activo_base:
+            self.naturaleza_activa = self.activo_base.naturaleza
+        elif naturaleza_param in Activo.Naturaleza.values:
+            self.naturaleza_activa = naturaleza_param
+        elif self.is_bound and self.data.get("naturaleza") in Activo.Naturaleza.values:
+            self.naturaleza_activa = self.data.get("naturaleza")
+        elif self.initial.get("naturaleza") in Activo.Naturaleza.values:
+            self.naturaleza_activa = self.initial.get("naturaleza")
+        else:
+            self.naturaleza_activa = Activo.Naturaleza.TANGIBLE
+
+        self.es_intangible = self.naturaleza_activa == Activo.Naturaleza.INTANGIBLE
+        if not (self.instance and self.instance.pk):
+            self.instance.naturaleza = self.naturaleza_activa
+
+        if "naturaleza" in self.fields:
+            self.initial["naturaleza"] = self.naturaleza_activa
+            self.fields["naturaleza"].initial = self.naturaleza_activa
+            self.fields["naturaleza"].disabled = True
+
         for nombre_campo in self.campos_tecnicos:
             self.fields[nombre_campo].required = False
 
         etiquetas = {
+            "naturaleza": "Naturaleza del activo",
             "tipo_activo": "Tipo de activo",
             "empresa": "Empresa",
             "ubicacion_fisica": "Ubicacion fisica",
@@ -94,15 +119,20 @@ class ActivoAdminForm(forms.ModelForm):
             "factura_compra": "Factura de compra",
             "modalidad_tenencia": "Modalidad de tenencia",
             "proveedor_propietario": "Proveedor propietario",
-            "marca": "Marca",
-            "modelo": "Modelo",
-            "serie": "Serie / identificador unico",
+            "marca": "Fabricante / Editor" if self.es_intangible else "Marca",
+            "modelo": "Plan / Edicion / Version" if self.es_intangible else "Modelo",
+            "serie": (
+                "Clave / ID de suscripcion"
+                if self.es_intangible
+                else "Serie / identificador unico"
+            ),
             "codigo_sap": "Codigo SAP",
             "cpu": "CPU",
             "ram": "RAM",
             "disco": "Disco",
             "sistema_operativo": "Sistema operativo",
             "fecha_compra": "Fecha de compra",
+            "fecha_vencimiento": "Fecha de vencimiento / renovacion",
             "valor": "Valor de Compra",
             "incluir_en_depreciacion": "Incluir en depreciación",
             "estado_activo": "Estado del activo",
@@ -144,6 +174,23 @@ class ActivoAdminForm(forms.ModelForm):
             self.fields["fecha_compra"].input_formats = ["%Y-%m-%d"]
             if self.instance and self.instance.pk and self.instance.fecha_compra:
                 self.initial["fecha_compra"] = self.instance.fecha_compra.strftime("%Y-%m-%d")
+        if "fecha_vencimiento" in self.fields:
+            self.fields["fecha_vencimiento"].widget = forms.DateInput(
+                format="%Y-%m-%d",
+                attrs={
+                    "type": "date",
+                    "class": BASE_INPUT_CLASS,
+                },
+            )
+            self.fields["fecha_vencimiento"].input_formats = ["%Y-%m-%d"]
+            self.fields["fecha_vencimiento"].required = False
+            self.fields[
+                "fecha_vencimiento"
+            ].help_text = "Opcional. Dejalo vacio si es una licencia perpetua o sin fecha de expiracion."
+            if self.instance and self.instance.pk and self.instance.fecha_vencimiento:
+                self.initial["fecha_vencimiento"] = self.instance.fecha_vencimiento.strftime(
+                    "%Y-%m-%d"
+                )
         if "valor" in self.fields:
             valor_field = self.fields["valor"]
             self.fields["valor"] = CommaDecimalField(
@@ -172,9 +219,28 @@ class ActivoAdminForm(forms.ModelForm):
         if "codigo_sap" in self.fields:
             self.fields["codigo_sap"].help_text = ayuda_codigo_sap
         if "serie" in self.fields:
-            self.fields[
-                "serie"
-            ].help_text = "Puede ser el S/N del fabricante u otro identificador unico del activo."
+            self.fields["serie"].help_text = (
+                "Identificador unico, numero de contrato o clave de suscripcion (o S/N)."
+                if self.es_intangible
+                else "Puede ser el S/N del fabricante u otro identificador unico del activo."
+            )
+        if self.es_intangible:
+            if "marca" in self.fields:
+                self.fields["marca"].widget.attrs.setdefault(
+                    "placeholder", "Ej: Microsoft, Adobe, GoDaddy"
+                )
+            if "modelo" in self.fields:
+                self.fields["modelo"].widget.attrs.setdefault(
+                    "placeholder", "Ej: Business Standard, Enterprise"
+                )
+            if (
+                "incluir_en_depreciacion" in self.fields
+                and not (self.instance and self.instance.pk)
+                and not self.activo_base
+                and not self.is_bound
+            ):
+                self.initial["incluir_en_depreciacion"] = False
+                self.fields["incluir_en_depreciacion"].initial = False
 
         if "estado_activo" in self.fields:
             estado_actual_id = (
@@ -198,7 +264,7 @@ class ActivoAdminForm(forms.ModelForm):
                 if self.instance and self.instance.pk
                 else getattr(self.activo_base, "tipo_activo_id", None)
             )
-            filtro_tipo = Q(activo=True)
+            filtro_tipo = Q(activo=True, naturaleza=self.naturaleza_activa)
             if tipo_actual_id:
                 filtro_tipo |= Q(pk=tipo_actual_id)
             self.fields["tipo_activo"].queryset = TipoActivo.objects.filter(filtro_tipo).order_by(
@@ -235,9 +301,12 @@ class ActivoAdminForm(forms.ModelForm):
                 self.usuario,
                 "pais",
             )
-            self.fields[
-                "ubicacion_fisica"
-            ].help_text = "Ubicacion fisica real del activo dentro de la empresa."
+            self.fields["ubicacion_fisica"].required = not self.es_intangible
+            self.fields["ubicacion_fisica"].help_text = (
+                "Opcional para activos intangibles."
+                if self.es_intangible
+                else "Ubicacion fisica real del activo dentro de la empresa."
+            )
 
         if "proveedor" in self.fields:
             proveedor_actual_id = (
@@ -475,9 +544,23 @@ class ActivoAdminForm(forms.ModelForm):
 
     def clean(self):
         cleaned_data = super().clean()
+        cleaned_data["naturaleza"] = self.naturaleza_activa
+        if self.es_intangible:
+            cleaned_data["ubicacion_fisica"] = cleaned_data.get("ubicacion_fisica") or None
+            cleaned_data["codigo_sap"] = None
+            for nombre_campo in self.campos_tecnicos:
+                if nombre_campo in self.fields:
+                    cleaned_data[nombre_campo] = ""
+        else:
+            cleaned_data["fecha_vencimiento"] = None
         tipo_activo = cleaned_data.get("tipo_activo")
+        if tipo_activo and tipo_activo.naturaleza != self.naturaleza_activa:
+            self.add_error(
+                "tipo_activo",
+                f"El tipo seleccionado es {tipo_activo.get_naturaleza_display().lower()} y no corresponde a un activo {Activo.Naturaleza(self.naturaleza_activa).label.lower()}.",
+            )
         nombre_tipo = (tipo_activo.nombre if tipo_activo else "").strip().lower()
-        requiere_especificaciones = any(
+        requiere_especificaciones = (not self.es_intangible) and any(
             clave in nombre_tipo for clave in TIPOS_ACTIVO_CON_ESPECIFICACIONES
         )
 

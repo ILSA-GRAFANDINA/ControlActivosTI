@@ -14,8 +14,9 @@
     </a>
 </div>
 
-<form method="post" action="{{ form_action_url }}" enctype="multipart/form-data" class="space-y-6" data-activo-form data-facturas-proveedor-url="{% url 'activos:facturas-proveedor-json' %}" data-draft-enabled="{% if borrador_activo_habilitado %}true{% else %}false{% endif %}" data-draft-restore="{% if restaurar_borrador_activo %}true{% else %}false{% endif %}" data-draft-key="control-activos:nuevo-activo:v1:usuario-{{ request.user.pk }}">
+<form method="post" action="{{ form_action_url }}" enctype="multipart/form-data" class="space-y-6" data-activo-form data-facturas-proveedor-url="{% url 'activos:facturas-proveedor-json' %}" data-draft-enabled="{% if borrador_activo_habilitado %}true{% else %}false{% endif %}" data-draft-restore="{% if restaurar_borrador_activo %}true{% else %}false{% endif %}" data-draft-key="{% if es_intangible %}control-activos:nuevo-activo:intangible:v1:usuario-{{ request.user.pk }}{% else %}control-activos:nuevo-activo:v1:usuario-{{ request.user.pk }}{% endif %}">
     {% csrf_token %}
+    <input type="hidden" name="naturaleza" value="{{ naturaleza_activa }}">
     {% if es_edicion %}
         <input type="hidden" name="activo_id" value="{{ activo_edicion_id }}">
     {% endif %}
@@ -60,9 +61,14 @@
                 <p class="text-xs font-semibold uppercase tracking-[0.18em] text-slate-500">Informacion base</p>
                 <h3 class="mt-1 text-lg font-semibold text-slate-900">Datos generales del activo</h3>
             </div>
-            <span class="rounded-full bg-cyan-50 px-3 py-1 text-xs font-semibold text-cyan-700">
-                {{ etiqueta_codigo }}
-            </span>
+            <div class="flex flex-wrap items-center gap-2">
+                <span class="rounded-full px-3 py-1 text-xs font-semibold {% if es_intangible %}border border-indigo-200 bg-indigo-50 text-indigo-700{% else %}border border-cyan-200 bg-cyan-50 text-cyan-700{% endif %}">
+                    {{ naturaleza_etiqueta }}
+                </span>
+                <span class="rounded-full bg-cyan-50 px-3 py-1 text-xs font-semibold text-cyan-700">
+                    {{ etiqueta_codigo }}
+                </span>
+            </div>
         </div>
 
         <div class="mt-6 grid gap-5 md:grid-cols-2 xl:grid-cols-3">
@@ -82,12 +88,14 @@
                 {{ form.empresa }}
                 {% if form.empresa.errors %}<p class="mt-2 text-sm text-red-600">{{ form.empresa.errors|join:", " }}</p>{% endif %}
             </div>
+            {% if not es_intangible %}
             <div>
                 <label class="mb-2 block text-sm font-semibold text-slate-700">Ubicacion fisica</label>
                 {{ form.ubicacion_fisica }}
                 {% if form.ubicacion_fisica.help_text %}<p class="mt-2 text-xs text-slate-500">{{ form.ubicacion_fisica.help_text }}</p>{% endif %}
                 {% if form.ubicacion_fisica.errors %}<p class="mt-2 text-sm text-red-600">{{ form.ubicacion_fisica.errors|join:", " }}</p>{% endif %}
             </div>
+            {% endif %}
             <div>
                 <label class="mb-2 block text-sm font-semibold text-slate-700">Proveedor de adquisicion</label>
                 <div class="relative mb-2">
@@ -130,32 +138,42 @@
                 {% if form.activo.errors %}<p class="mt-2 text-sm text-red-600">{{ form.activo.errors|join:", " }}</p>{% endif %}
             </div>
             <div>
-                <label class="mb-2 block text-sm font-semibold text-slate-700">Marca</label>
+                <label class="mb-2 block text-sm font-semibold text-slate-700">{{ form.marca.label }}</label>
                 {{ form.marca }}
                 {% if form.marca.errors %}<p class="mt-2 text-sm text-red-600">{{ form.marca.errors|join:", " }}</p>{% endif %}
             </div>
             <div>
-                <label class="mb-2 block text-sm font-semibold text-slate-700">Modelo</label>
+                <label class="mb-2 block text-sm font-semibold text-slate-700">{{ form.modelo.label }}</label>
                 {{ form.modelo }}
                 {% if form.modelo.errors %}<p class="mt-2 text-sm text-red-600">{{ form.modelo.errors|join:", " }}</p>{% endif %}
             </div>
             <div>
-                <label class="mb-2 block text-sm font-semibold text-slate-700">Serie / identificador unico</label>
+                <label class="mb-2 block text-sm font-semibold text-slate-700">{{ form.serie.label }}</label>
                 {{ form.serie }}
                 {% if form.serie.help_text %}<p class="mt-2 text-xs text-slate-500">{{ form.serie.help_text }}</p>{% endif %}
                 {% if form.serie.errors %}<p class="mt-2 text-sm text-red-600">{{ form.serie.errors|join:", " }}</p>{% endif %}
             </div>
+            {% if not es_intangible %}
             <div>
                 <label class="mb-2 block text-sm font-semibold text-slate-700">Codigo SAP</label>
                 {{ form.codigo_sap }}
                 {% if form.codigo_sap.help_text %}<p class="mt-2 text-xs text-slate-500">{{ form.codigo_sap.help_text }}</p>{% endif %}
                 {% if form.codigo_sap.errors %}<p class="mt-2 text-sm text-red-600">{{ form.codigo_sap.errors|join:", " }}</p>{% endif %}
             </div>
+            {% endif %}
             <div>
                 <label class="mb-2 block text-sm font-semibold text-slate-700">Fecha de compra</label>
                 {{ form.fecha_compra }}
                 {% if form.fecha_compra.errors %}<p class="mt-2 text-sm text-red-600">{{ form.fecha_compra.errors|join:", " }}</p>{% endif %}
             </div>
+            {% if es_intangible %}
+            <div>
+                <label class="mb-2 block text-sm font-semibold text-slate-700">{{ form.fecha_vencimiento.label }}</label>
+                {{ form.fecha_vencimiento }}
+                {% if form.fecha_vencimiento.help_text %}<p class="mt-2 text-xs text-slate-500">{{ form.fecha_vencimiento.help_text }}</p>{% endif %}
+                {% if form.fecha_vencimiento.errors %}<p class="mt-2 text-sm text-red-600">{{ form.fecha_vencimiento.errors|join:", " }}</p>{% endif %}
+            </div>
+            {% endif %}
             <div>
                 <label class="mb-2 block text-sm font-semibold text-slate-700">Valor de Compra</label>
                 {{ form.valor }}
@@ -205,7 +223,7 @@
                         {% if item.campo.errors %}<p class="mt-2 text-sm text-red-600">{{ item.campo.errors|join:", " }}</p>{% endif %}
                     </div>
                 {% endfor %}
-            {% else %}
+            {% elif not es_intangible %}
             <div data-activo-tech-field="cpu">
                 <label class="mb-2 block text-sm font-semibold text-slate-700">CPU</label>
                 {{ form.cpu }}
@@ -237,6 +255,7 @@
         </p>
     </div>
 
+    {% if not es_intangible %}
     <div class="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
         <div class="flex flex-wrap items-center justify-between gap-3">
             <div>
@@ -352,6 +371,7 @@
             </button>
         </div>
     </div>
+    {% endif %}
 
     {% if es_edicion %}
     <details

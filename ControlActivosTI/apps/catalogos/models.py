@@ -304,7 +304,19 @@ class CentroCosto(models.Model):
 
 
 class TipoActivo(models.Model):
+    class Naturaleza(models.TextChoices):
+        TANGIBLE = "TANGIBLE", "Tangible"
+        INTANGIBLE = "INTANGIBLE", "Intangible"
+
     nombre = models.CharField(max_length=50, unique=True)
+    naturaleza = models.CharField(
+        "Naturaleza",
+        max_length=12,
+        choices=Naturaleza.choices,
+        default=Naturaleza.TANGIBLE,
+        db_index=True,
+        help_text="Define si los activos de este tipo son bienes fisicos (tangibles) o digitales/licencias (intangibles).",
+    )
     descripcion = models.TextField(blank=True)
     activo = models.BooleanField(default=True)
     created_at = models.DateTimeField(auto_now_add=True)
@@ -317,6 +329,32 @@ class TipoActivo(models.Model):
 
     def __str__(self):
         return self.nombre
+
+    @property
+    def es_intangible(self):
+        return self.naturaleza == self.Naturaleza.INTANGIBLE
+
+    def clean(self):
+        super().clean()
+        if self.pk:
+            naturaleza_anterior = (
+                type(self)
+                .objects.filter(pk=self.pk)
+                .values_list("naturaleza", flat=True)
+                .first()
+            )
+            if (
+                naturaleza_anterior
+                and naturaleza_anterior != self.naturaleza
+                and self.activos.exists()
+            ):
+                raise ValidationError(
+                    {
+                        "naturaleza": (
+                            "No puedes cambiar la naturaleza de un tipo que ya tiene activos registrados."
+                        )
+                    }
+                )
 
 
 class EstadoActivo(models.Model):

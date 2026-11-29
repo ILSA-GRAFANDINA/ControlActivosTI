@@ -408,11 +408,19 @@ def _sugerir_tipo_activo_id(equipo: EquipoAgente):
         )
     )
     nombre_buscado = "Laptop" if es_laptop else "PC"
-    tipo = TipoActivo.objects.filter(activo=True, nombre__iexact=nombre_buscado).first()
+    tipo = TipoActivo.objects.filter(
+        activo=True,
+        naturaleza=TipoActivo.Naturaleza.TANGIBLE,
+        nombre__iexact=nombre_buscado,
+    ).first()
     if tipo:
         return tipo.pk
     return (
-        TipoActivo.objects.filter(activo=True, nombre__icontains=nombre_buscado)
+        TipoActivo.objects.filter(
+            activo=True,
+            naturaleza=TipoActivo.Naturaleza.TANGIBLE,
+            nombre__icontains=nombre_buscado,
+        )
         .values_list("pk", flat=True)
         .first()
     )
@@ -435,9 +443,11 @@ def _sugerir_empresa_id(equipo: EquipoAgente, user):
 
 def datos_iniciales_activo_desde_agente(equipo: EquipoAgente, user) -> dict:
     """Construye los valores iniciales para prellenar ActivoAdminForm desde un EquipoAgente."""
+    from apps.activos.models import Activo
     from apps.catalogos.models import EstadoActivo
 
     initial = {
+        "naturaleza": Activo.Naturaleza.TANGIBLE,
         "marca": (equipo.marca or "")[:80],
         "modelo": (equipo.modelo or "")[:80],
         "serie": (equipo.serial or "")[:120] if _es_serial_valido(equipo.serial) else "S/N",

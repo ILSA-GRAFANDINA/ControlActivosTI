@@ -26,6 +26,8 @@ EXPORT_HEADERS = [
     "Actualizado el",
     "Proveedor",
     "Factura de compra",
+    "Naturaleza",
+    "Fecha de vencimiento",
 ]
 
 
@@ -54,6 +56,8 @@ def _activo_to_row(activo):
         activo.updated_at.replace(tzinfo=None) if activo.updated_at else None,
         str(activo.proveedor) if activo.proveedor_id else "",
         activo.factura_compra.numero_factura if activo.factura_compra_id else "",
+        activo.get_naturaleza_display(),
+        activo.fecha_vencimiento,
     ]
 
 
@@ -112,6 +116,7 @@ def build_activos_export_workbook(activos):
         row[13].number_format = "#,##0.00"
         row[19].number_format = "dd/mm/yyyy hh:mm"
         row[20].number_format = "dd/mm/yyyy hh:mm"
+        row[24].number_format = "dd/mm/yyyy"
 
     for index, header in enumerate(encabezados, start=1):
         max_length = len(header)

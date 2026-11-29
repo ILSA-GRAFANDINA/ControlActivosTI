@@ -36,12 +36,21 @@
     }
 </style>
 <div class="mx-auto max-w-4xl">
-    <div class="mb-6 flex items-center justify-between gap-4">
+    <div class="mb-6 flex flex-wrap items-center justify-between gap-4">
         <div>
-            <h2 class="text-xl font-semibold text-slate-900">¿Cómo desea crear el activo?</h2>
-            <p class="mt-1 text-sm text-slate-500">Puede comenzar con una ficha vacía o reutilizar los datos de un activo existente.</p>
+            <div class="flex flex-wrap items-center gap-2">
+                <p class="text-xs font-semibold uppercase tracking-[0.18em] text-cyan-600">Paso 2 de 2</p>
+                <span class="rounded-full px-3 py-0.5 text-xs font-semibold {% if es_intangible %}border border-indigo-200 bg-indigo-50 text-indigo-700{% else %}border border-cyan-200 bg-cyan-50 text-cyan-700{% endif %}">
+                    Activo {{ naturaleza_etiqueta }}
+                </span>
+            </div>
+            <h2 class="mt-1 text-xl font-semibold text-slate-900">¿Cómo desea crear el activo?</h2>
+            <p class="mt-1 text-sm text-slate-500">Puede comenzar con una ficha vacía o reutilizar los datos de un activo {{ naturaleza_etiqueta|lower }} existente.</p>
         </div>
-        <a href="{{ volver_url }}" class="rounded-xl border border-slate-300 px-5 py-3 text-sm font-semibold text-slate-700 hover:bg-slate-50">Cancelar</a>
+        <div class="flex items-center gap-2">
+            <a href="{{ cambiar_naturaleza_url }}" class="rounded-xl border border-slate-300 px-4 py-3 text-sm font-semibold text-slate-700 hover:bg-slate-50">Cambiar naturaleza</a>
+            <a href="{{ volver_url }}" class="rounded-xl border border-slate-300 px-5 py-3 text-sm font-semibold text-slate-700 hover:bg-slate-50">Cancelar</a>
+        </div>
     </div>
 
     <div class="grid gap-5 md:grid-cols-2">

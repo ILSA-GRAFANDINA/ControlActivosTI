@@ -141,11 +141,23 @@
                                     {% for estado in estados_activo %}<label class="flex cursor-pointer items-center gap-3 rounded-xl px-3 py-2 text-sm text-slate-700 hover:bg-slate-50"><input type="checkbox" name="estado" value="{{ estado.pk }}" data-filter-prefix="Estado" class="h-4 w-4 rounded border-slate-300 text-cyan-600 focus:ring-cyan-500" {% if estado.pk|stringformat:"s" in estados_seleccionados %}checked{% endif %}><span>{{ estado.nombre }}</span></label>{% endfor %}
                                 </div></fieldset>
                             </section>
-                            <section data-filter-panel="tipo" class="hidden space-y-3"><h3 class="text-sm font-semibold text-slate-900">Tipo de activo</h3><p class="text-xs text-slate-500">Puedes seleccionar varios tipos.</p><div class="space-y-1">
-                                {% for tipo in tipos_activo %}<label class="flex cursor-pointer items-center gap-3 rounded-xl px-3 py-2 text-sm text-slate-700 hover:bg-slate-50"><input type="checkbox" name="tipo" value="{{ tipo.pk }}" data-filter-prefix="Tipo" class="h-4 w-4 rounded border-slate-300 text-cyan-600 focus:ring-cyan-500" {% if tipo.pk|stringformat:"s" in tipos_seleccionados %}checked{% endif %}><span>
-                                    {{ tipo.nombre }}
-                                </span></label>{% endfor %}
-                            </div></section>
+                            <section data-filter-panel="tipo" class="hidden space-y-5">
+                                <fieldset>
+                                    <legend class="mb-2 text-sm font-semibold text-slate-900">Naturaleza</legend>
+                                    <div class="space-y-1 rounded-xl border border-slate-200 p-2">
+                                        {% for value, label in naturalezas_activo %}<label class="flex cursor-pointer items-center gap-3 rounded-lg px-2 py-2 text-sm text-slate-700 hover:bg-slate-50"><input type="checkbox" name="naturaleza" value="{{ value }}" data-filter-prefix="Naturaleza" class="h-4 w-4 rounded border-slate-300 text-cyan-600 focus:ring-cyan-500" {% if value in naturalezas_seleccionadas %}checked{% endif %}><span>{{ label }}</span></label>{% endfor %}
+                                    </div>
+                                </fieldset>
+                                <div>
+                                    <h3 class="text-sm font-semibold text-slate-900">Tipo de activo</h3>
+                                    <p class="text-xs text-slate-500">Puedes seleccionar varios tipos.</p>
+                                    <div class="mt-2 space-y-1">
+                                        {% for tipo in tipos_activo %}<label class="flex cursor-pointer items-center gap-3 rounded-xl px-3 py-2 text-sm text-slate-700 hover:bg-slate-50"><input type="checkbox" name="tipo" value="{{ tipo.pk }}" data-filter-prefix="Tipo" class="h-4 w-4 rounded border-slate-300 text-cyan-600 focus:ring-cyan-500" {% if tipo.pk|stringformat:"s" in tipos_seleccionados %}checked{% endif %}><span>
+                                            {{ tipo.nombre }}
+                                        </span></label>{% endfor %}
+                                    </div>
+                                </div>
+                            </section>
                             <section data-filter-panel="empresa" class="hidden space-y-3"><h3 class="text-sm font-semibold text-slate-900">Empresa</h3><p class="text-xs text-slate-500">Sin selección se incluyen todas las empresas.</p><div class="space-y-1">
                                 {% for empresa in empresas_activo %}<label class="flex cursor-pointer items-center gap-3 rounded-xl px-3 py-2 text-sm text-slate-700 hover:bg-slate-50"><input type="checkbox" name="empresa" value="{{ empresa.pk }}" data-filter-prefix="Empresa" class="h-4 w-4 rounded border-slate-300 text-cyan-600 focus:ring-cyan-500" {% if empresa.pk|stringformat:"s" in empresas_seleccionadas %}checked{% endif %}><span>{{ empresa.nombre }}</span></label>{% endfor %}
                             </div></section>
@@ -191,10 +203,17 @@
             </details>
         </div>
 
-        {% if busqueda or estados_seleccionados or disponibilidades_seleccionadas or tipos_seleccionados or empresas_seleccionadas or ubicaciones_fisicas_seleccionadas or proveedores_seleccionados or modalidades_tenencia_seleccionadas or proveedores_propietarios_seleccionados or facturas_seleccionadas or orden_seleccionado or mostrar_eliminados %}
+        {% if busqueda or naturalezas_seleccionadas or estados_seleccionados or disponibilidades_seleccionadas or tipos_seleccionados or empresas_seleccionadas or ubicaciones_fisicas_seleccionadas or proveedores_seleccionados or modalidades_tenencia_seleccionadas or proveedores_propietarios_seleccionados or facturas_seleccionadas or orden_seleccionado or mostrar_eliminados %}
             <div class="flex flex-wrap items-center gap-2" aria-label="Filtros activos">
                 {% if busqueda %}
                     <button type="button" data-remove-filter="q" class="inline-flex items-center gap-2 rounded-full border border-slate-200 bg-slate-50 px-3 py-1.5 text-xs font-medium text-slate-700 transition hover:border-slate-300"><span>Búsqueda: {{ busqueda }}</span><span aria-hidden="true">×</span><span class="sr-only">Quitar búsqueda</span></button>
+                {% endif %}
+                {% if naturalezas_seleccionadas %}
+                    {% for value, label in naturalezas_activo %}
+                        {% if value in naturalezas_seleccionadas %}
+                            <button type="button" data-remove-filter="naturaleza" data-remove-value="{{ value }}" class="inline-flex items-center gap-2 rounded-full border border-indigo-200 bg-indigo-50 px-3 py-1.5 text-xs font-medium text-indigo-700 transition hover:border-indigo-300"><span>Naturaleza: {{ label }}</span><span aria-hidden="true">×</span></button>
+                        {% endif %}
+                    {% endfor %}
                 {% endif %}
                 {% if estados_seleccionados %}
                     {% for estado in estados_activo %}
@@ -285,6 +304,7 @@
                 <tr>
                     <th class="px-4 py-3 font-semibold">#</th>
                     <th class="px-4 py-3 font-semibold">Código</th>
+                    {% if "naturaleza" in columnas_seleccionadas %}<th class="px-4 py-3 font-semibold">Naturaleza</th>{% endif %}
                     {% if "tipo_activo" in columnas_seleccionadas %}<th class="px-4 py-3 font-semibold">Tipo</th>{% endif %}
                     {% if "empresa" in columnas_seleccionadas %}<th class="px-4 py-3 font-semibold">Empresa</th>{% endif %}
                     {% if "ubicacion_fisica" in columnas_seleccionadas %}<th class="px-4 py-3 font-semibold">Ubicacion fisica</th>{% endif %}
@@ -301,6 +321,7 @@
                     {% if "disco" in columnas_seleccionadas %}<th class="px-4 py-3 font-semibold">Disco</th>{% endif %}
                     {% if "sistema_operativo" in columnas_seleccionadas %}<th class="px-4 py-3 font-semibold">Sistema operativo</th>{% endif %}
                     {% if "fecha_compra" in columnas_seleccionadas %}<th class="px-4 py-3 font-semibold">Fecha de compra</th>{% endif %}
+                    {% if "fecha_vencimiento" in columnas_seleccionadas %}<th class="px-4 py-3 font-semibold">Vencimiento</th>{% endif %}
                     {% if "valor" in columnas_seleccionadas %}<th class="px-4 py-3 font-semibold">Valor de Compra</th>{% endif %}
                     {% if "estado_activo" in columnas_seleccionadas %}<th class="px-4 py-3 font-semibold">Estado</th>{% endif %}
                 </tr>
@@ -347,6 +368,13 @@
                                 {{ activo.codigo }}
                             </a>
                         </td>
+                        {% if "naturaleza" in columnas_seleccionadas %}
+                            <td class="px-4 py-3">
+                                <span class="inline-flex whitespace-nowrap rounded-full px-2.5 py-0.5 text-xs font-semibold {% if activo.es_intangible %}border border-indigo-200 bg-indigo-50 text-indigo-700{% else %}border border-cyan-200 bg-cyan-50 text-cyan-700{% endif %}">
+                                    {{ activo.get_naturaleza_display }}
+                                </span>
+                            </td>
+                        {% endif %}
                         {% if "tipo_activo" in columnas_seleccionadas %}<td class="px-4 py-3">{{ activo.tipo_activo }}</td>{% endif %}
                         {% if "empresa" in columnas_seleccionadas %}<td class="px-4 py-3">{{ activo.empresa|default:"-" }}</td>{% endif %}
                         {% if "ubicacion_fisica" in columnas_seleccionadas %}<td class="px-4 py-3">{{ activo.ubicacion_fisica|default:"-" }}</td>{% endif %}
@@ -363,6 +391,13 @@
                         {% if "disco" in columnas_seleccionadas %}<td class="px-4 py-3">{{ activo.disco|default:"-" }}</td>{% endif %}
                         {% if "sistema_operativo" in columnas_seleccionadas %}<td class="px-4 py-3">{{ activo.sistema_operativo }}</td>{% endif %}
                         {% if "fecha_compra" in columnas_seleccionadas %}<td class="px-4 py-3">{{ activo.fecha_compra|default:"-" }}</td>{% endif %}
+                        {% if "fecha_vencimiento" in columnas_seleccionadas %}
+                            <td class="px-4 py-3">
+                                {% if activo.fecha_vencimiento %}
+                                    <span class="{% if activo.esta_vencido %}font-semibold text-rose-600{% endif %}">{{ activo.fecha_vencimiento|date:"d/m/Y" }}</span>
+                                {% else %}-{% endif %}
+                            </td>
+                        {% endif %}
                         {% if "valor" in columnas_seleccionadas %}
                             <td class="px-4 py-3">
                                 {% if activo.valor %}${{ activo.valor }}{% else %}-{% endif %}

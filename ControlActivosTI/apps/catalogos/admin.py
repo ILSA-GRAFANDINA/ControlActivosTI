@@ -264,9 +264,9 @@ class CentroCostoAdmin(admin.ModelAdmin):
 
 @admin.register(TipoActivo)
 class TipoActivoAdmin(admin.ModelAdmin):
-    list_display = ("nombre", "uso_atributos", "activo", "created_at")
+    list_display = ("nombre", "naturaleza", "uso_atributos", "activo", "created_at")
     search_fields = ("nombre",)
-    list_filter = ("activo",)
+    list_filter = ("naturaleza", "activo")
 
     def has_module_permission(self, request):
         return request.user.is_superuser or request.user.has_perm(
