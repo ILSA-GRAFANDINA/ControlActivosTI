@@ -68,6 +68,12 @@ class GlpiAgentEndpointView(View):
 
     def post(self, request):
         if not _autenticar_agente(request):
+            # Consumir el cuerpo antes de responder 401 para evitar que Gunicorn cierre
+            # la conexion mientras Apache (mod_proxy) aun transmite un inventario grande (502).
+            try:
+                _ = request.body
+            except Exception:
+                pass
             response = JsonResponse({"status": "error", "message": "Unauthorized"}, status=401)
             response["WWW-Authenticate"] = 'Basic realm="ControlActivosTI-Agent"'
             return response

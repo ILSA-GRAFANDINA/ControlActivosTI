@@ -2,9 +2,10 @@ import base64
 import gzip
 import json
 
-from django.test import TestCase, override_settings
+from django.test import RequestFactory, TestCase, override_settings
 
 from .models import EquipoAgente
+from .views import GlpiAgentEndpointView
 
 
 SAMPLE_JSON_INVENTORY = {
@@ -141,6 +142,20 @@ class GlpiAgentEndpointTests(TestCase):
             HTTP_AUTHORIZATION=f"Basic {creds}",
         )
         self.assertEqual(resp_ok.status_code, 200)
+
+    @override_settings(GLPI_AGENT_USERNAME="agente", GLPI_AGENT_PASSWORD="secret-password")
+    def test_unauthenticated_post_drains_request_body_before_401(self):
+        payload = json.dumps(SAMPLE_JSON_INVENTORY).encode("utf-8")
+        request = RequestFactory().post(
+            "/api/agente/",
+            data=payload,
+            content_type="application/json",
+        )
+        response = GlpiAgentEndpointView.as_view()(request)
+        self.assertEqual(response.status_code, 401)
+        self.assertIn("Basic", response["WWW-Authenticate"])
+        self.assertTrue(request._read_started)
+        self.assertEqual(request._body, payload)
 
 
 class GlpiAgentConciliacionTests(TestCase):
