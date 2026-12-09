@@ -6,13 +6,14 @@ from django.test.utils import override_settings
 from django.urls import reverse
 
 from apps.accounts.entra import (
+    GROUP_ADMIN_PAIS,
     GROUP_OPERADOR,
     GROUP_VISOR_GLOBAL,
     SESSION_FLOW_KEY,
     SESSION_NEXT_KEY,
 )
 from apps.accounts.models import PerfilUsuario
-from apps.catalogos.models import Pais
+from apps.catalogos.models import Empresa, Pais
 
 ENTRA_TEST_SETTINGS = {
     "ENTRA_ENABLED": True,
@@ -396,7 +397,8 @@ class MicrosoftEntraJitAndRolesTests(TestCase):
         )
         admin_ec = self.User.objects.get(email="admin.ec@ilsa.la")
         self.assertTrue(admin_ec.is_staff)
-        self.assertTrue(admin_ec.is_superuser)
+        self.assertFalse(admin_ec.is_superuser)
+        self.assertTrue(admin_ec.groups.filter(name=GROUP_ADMIN_PAIS).exists())
         self.assertEqual(admin_ec.perfil.pais, self.pais_ec)
         self.assertFalse(admin_ec.perfil.es_visor_global)
 
@@ -499,3 +501,183 @@ class MicrosoftEntraJitAndRolesTests(TestCase):
         )
         created = self.User.objects.get(email="soporte@ilsa.la")
         self.assertEqual(created.username, "soporte-2")
+
+
+class AdminPaisIsolationTests(TestCase):
+    def setUp(self):
+        self.User = get_user_model()
+        self.pais_ec, _ = Pais.objects.get_or_create(
+            codigo="EC",
+            defaults={"nombre": "Ecuador", "longitud_documento_persona": 10},
+        )
+        self.pais_pe, _ = Pais.objects.get_or_create(
+            codigo="PE",
+            defaults={"nombre": "Perú", "longitud_documento_persona": 8},
+        )
+        self.empresa_ec = Empresa.objects.create(nombre="ILSA Ecuador", pais=self.pais_ec)
+        self.empresa_pe = Empresa.objects.create(nombre="ILSA Peru", pais=self.pais_pe)
+
+    def _login_entra_user(self, oid, email, roles):
+        mock_app = MagicMock()
+        mock_app.acquire_token_by_auth_code_flow.return_value = {
+            "id_token_claims": {
+                "oid": oid,
+                "tid": ENTRA_TEST_SETTINGS["ENTRA_TENANT_ID"],
+                "preferred_username": email,
+                "roles": roles,
+            }
+        }
+        session = self.client.session
+        session[SESSION_FLOW_KEY] = {"state": f"state-{oid}"}
+        session.save()
+
+        with override_settings(
+            **{
+                **ENTRA_TEST_SETTINGS,
+                "ENTRA_AUTO_CREATE_USERS": True,
+                "ENTRA_SYNC_ROLES": True,
+            }
+        ):
+            with patch("apps.accounts.entra.build_msal_app", return_value=mock_app):
+                resp = self.client.get(
+                    f"{reverse('accounts:microsoft-callback')}?code=abc&state=state-{oid}"
+                )
+        self.assertEqual(resp.status_code, 302)
+        return self.User.objects.get(email=email)
+
+    def _assert_country_admin_isolation(
+        self,
+        *,
+        oid,
+        email,
+        role,
+        own_pais,
+        other_pais,
+        own_empresa,
+        other_empresa,
+        new_admin_name,
+        new_admin2_name,
+    ):
+        user = self._login_entra_user(oid, email, [role])
+        self.assertTrue(user.is_staff)
+        self.assertFalse(user.is_superuser)
+        self.assertEqual(user.perfil.pais, own_pais)
+        self.assertTrue(user.groups.filter(name=GROUP_ADMIN_PAIS).exists())
+
+        # 1. En /admin/catalogos/empresa/ solo ve empresas de su país
+        changelist = self.client.get(reverse("admin:catalogos_empresa_changelist"))
+        self.assertEqual(changelist.status_code, 200)
+        self.assertContains(changelist, own_empresa.nombre)
+        self.assertNotContains(changelist, other_empresa.nombre)
+
+        # 2. Al agregar empresa en /admin/, el selector de país solo muestra su propio país
+        add_url = reverse("admin:catalogos_empresa_add")
+        add_get = self.client.get(add_url)
+        self.assertEqual(add_get.status_code, 200)
+        pais_choices = list(add_get.context["adminform"].form.fields["pais"].queryset)
+        self.assertEqual(pais_choices, [own_pais])
+
+        # 3. Intentar crear con el país ajeno es rechazado por validación del formulario
+        bad_post = self.client.post(
+            add_url,
+            {"nombre": "Intento Ajeno", "pais": other_pais.pk, "activo": "on"},
+        )
+        self.assertEqual(bad_post.status_code, 200)
+        self.assertFalse(Empresa.objects.filter(nombre="Intento Ajeno").exists())
+
+        # 4. Crear empresa para su país funciona y queda asignada a su país
+        ok_post = self.client.post(
+            add_url,
+            {"nombre": new_admin_name, "pais": own_pais.pk, "activo": "on"},
+        )
+        self.assertEqual(ok_post.status_code, 302)
+        created_admin = Empresa.objects.get(nombre=new_admin_name)
+        self.assertEqual(created_admin.pais, own_pais)
+
+        # 5. No puede ver/editar ni eliminar una empresa del otro país por URL directa
+        other_change = self.client.get(
+            reverse("admin:catalogos_empresa_change", args=[other_empresa.pk])
+        )
+        self.assertIn(other_change.status_code, (302, 403, 404))
+        other_delete = self.client.post(
+            reverse("admin:catalogos_empresa_delete", args=[other_empresa.pk]),
+            {"post": "yes"},
+        )
+        self.assertIn(other_delete.status_code, (302, 403, 404))
+        self.assertTrue(Empresa.objects.filter(pk=other_empresa.pk).exists())
+
+        # 6. Sí puede eliminar una empresa de su propio país
+        own_delete = self.client.post(
+            reverse("admin:catalogos_empresa_delete", args=[created_admin.pk]),
+            {"post": "yes"},
+        )
+        self.assertEqual(own_delete.status_code, 302)
+        self.assertFalse(Empresa.objects.filter(pk=created_admin.pk).exists())
+
+        # 7. No puede acceder a PerfilUsuario ni modificar Países para cambiarse de país
+        self.assertEqual(
+            self.client.get(reverse("admin:accounts_perfilusuario_changelist")).status_code, 403
+        )
+        self.assertEqual(
+            self.client.get(reverse("admin:catalogos_pais_add")).status_code, 403
+        )
+
+        # 8. En /admin2/catalogos/empresas/ también solo ve, crea y edita en su país
+        admin2_list = self.client.get(reverse("admin2-catalogo-lista", args=["empresas"]))
+        self.assertEqual(admin2_list.status_code, 200)
+        self.assertContains(admin2_list, own_empresa.nombre)
+        self.assertNotContains(admin2_list, other_empresa.nombre)
+
+        admin2_create = self.client.post(
+            reverse("admin2-catalogo-crear", args=["empresas"]),
+            {"nombre": new_admin2_name, "descripcion": "Prueba", "activo": "on"},
+        )
+        self.assertEqual(admin2_create.status_code, 302)
+        created_admin2 = Empresa.objects.get(nombre=new_admin2_name)
+        self.assertEqual(created_admin2.pais, own_pais)
+
+        admin2_other_edit = self.client.get(
+            reverse("admin2-catalogo-editar", args=["empresas", other_empresa.pk])
+        )
+        self.assertEqual(admin2_other_edit.status_code, 404)
+
+    def test_admin_pe_is_strictly_isolated_to_peru_in_admin_and_admin2(self):
+        self._assert_country_admin_isolation(
+            oid="oid-admin-pe-iso",
+            email="admin.pe@ilsa.la",
+            role="Admin_PE",
+            own_pais=self.pais_pe,
+            other_pais=self.pais_ec,
+            own_empresa=self.empresa_pe,
+            other_empresa=self.empresa_ec,
+            new_admin_name="Nueva Empresa Peru Admin",
+            new_admin2_name="Nueva Empresa Peru Admin2",
+        )
+
+    def test_admin_ec_is_strictly_isolated_to_ecuador_in_admin_and_admin2(self):
+        self._assert_country_admin_isolation(
+            oid="oid-admin-ec-iso",
+            email="admin.ec@ilsa.la",
+            role="Admin_EC",
+            own_pais=self.pais_ec,
+            other_pais=self.pais_pe,
+            own_empresa=self.empresa_ec,
+            other_empresa=self.empresa_pe,
+            new_admin_name="Nueva Empresa Ecuador Admin",
+            new_admin2_name="Nueva Empresa Ecuador Admin2",
+        )
+
+    def test_admin_global_can_see_and_manage_both_countries_in_admin(self):
+        user = self._login_entra_user("oid-admin-glob-iso", "admin.global@ilsa.la", ["Admin"])
+        self.assertTrue(user.is_superuser)
+        self.assertIsNone(user.perfil.pais)
+
+        changelist = self.client.get(reverse("admin:catalogos_empresa_changelist"))
+        self.assertEqual(changelist.status_code, 200)
+        self.assertContains(changelist, self.empresa_ec.nombre)
+        self.assertContains(changelist, self.empresa_pe.nombre)
+
+        add_get = self.client.get(reverse("admin:catalogos_empresa_add"))
+        pais_choices = list(add_get.context["adminform"].form.fields["pais"].queryset)
+        self.assertIn(self.pais_ec, pais_choices)
+        self.assertIn(self.pais_pe, pais_choices)
