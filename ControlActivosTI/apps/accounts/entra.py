@@ -21,8 +21,121 @@ ENTRA_SCOPES = ["User.Read"]
 SESSION_FLOW_KEY = "entra_auth_flow"
 SESSION_NEXT_KEY = "entra_next_url"
 
+GROUP_ADMIN_PAIS = "Entra_AdminPais"
 GROUP_OPERADOR = "Entra_Operador"
 GROUP_VISOR_GLOBAL = "Entra_VisorGlobal"
+
+ADMIN_PAIS_PERMISSIONS = (
+    ("catalogos", "view_pais"),
+    ("catalogos", "view_area"),
+    ("catalogos", "add_area"),
+    ("catalogos", "change_area"),
+    ("catalogos", "delete_area"),
+    ("catalogos", "view_cargo"),
+    ("catalogos", "add_cargo"),
+    ("catalogos", "change_cargo"),
+    ("catalogos", "delete_cargo"),
+    ("catalogos", "view_empresa"),
+    ("catalogos", "add_empresa"),
+    ("catalogos", "change_empresa"),
+    ("catalogos", "delete_empresa"),
+    ("catalogos", "view_departamentoempresa"),
+    ("catalogos", "add_departamentoempresa"),
+    ("catalogos", "change_departamentoempresa"),
+    ("catalogos", "delete_departamentoempresa"),
+    ("catalogos", "view_ubicacion"),
+    ("catalogos", "add_ubicacion"),
+    ("catalogos", "change_ubicacion"),
+    ("catalogos", "delete_ubicacion"),
+    ("catalogos", "view_ubicacionfisicaactivo"),
+    ("catalogos", "add_ubicacionfisicaactivo"),
+    ("catalogos", "change_ubicacionfisicaactivo"),
+    ("catalogos", "delete_ubicacionfisicaactivo"),
+    ("catalogos", "view_centrocosto"),
+    ("catalogos", "add_centrocosto"),
+    ("catalogos", "change_centrocosto"),
+    ("catalogos", "delete_centrocosto"),
+    ("catalogos", "view_estadoactivo"),
+    ("catalogos", "add_estadoactivo"),
+    ("catalogos", "change_estadoactivo"),
+    ("catalogos", "delete_estadoactivo"),
+    ("catalogos", "view_tipoeventoactivo"),
+    ("catalogos", "add_tipoeventoactivo"),
+    ("catalogos", "change_tipoeventoactivo"),
+    ("catalogos", "delete_tipoeventoactivo"),
+    ("activos", "view_activo"),
+    ("activos", "add_activo"),
+    ("activos", "change_activo"),
+    ("activos", "delete_activo"),
+    ("activos", "change_asset_type_controlled"),
+    ("activos", "view_eventoactivo"),
+    ("activos", "add_eventoactivo"),
+    ("activos", "change_eventoactivo"),
+    ("activos", "delete_eventoactivo"),
+    ("activos", "view_fotoactivo"),
+    ("activos", "add_fotoactivo"),
+    ("activos", "change_fotoactivo"),
+    ("activos", "delete_fotoactivo"),
+    ("activos", "view_valoratributoactivo"),
+    ("activos", "add_valoratributoactivo"),
+    ("activos", "change_valoratributoactivo"),
+    ("activos", "delete_valoratributoactivo"),
+    ("colaboradores", "view_colaborador"),
+    ("colaboradores", "add_colaborador"),
+    ("colaboradores", "change_colaborador"),
+    ("colaboradores", "delete_colaborador"),
+    ("asignaciones", "view_asignacion"),
+    ("asignaciones", "add_asignacion"),
+    ("asignaciones", "change_asignacion"),
+    ("asignaciones", "delete_asignacion"),
+    ("asignaciones", "view_asignaciondetalle"),
+    ("asignaciones", "add_asignaciondetalle"),
+    ("asignaciones", "change_asignaciondetalle"),
+    ("asignaciones", "delete_asignaciondetalle"),
+    ("asignaciones", "view_devolucion"),
+    ("asignaciones", "add_devolucion"),
+    ("asignaciones", "change_devolucion"),
+    ("asignaciones", "delete_devolucion"),
+    ("asignaciones", "view_devoluciondetalle"),
+    ("asignaciones", "add_devoluciondetalle"),
+    ("asignaciones", "change_devoluciondetalle"),
+    ("asignaciones", "delete_devoluciondetalle"),
+    ("asignaciones", "view_evidenciaentrega"),
+    ("asignaciones", "add_evidenciaentrega"),
+    ("asignaciones", "change_evidenciaentrega"),
+    ("asignaciones", "delete_evidenciaentrega"),
+    ("asignaciones", "view_evidenciadevolucion"),
+    ("asignaciones", "add_evidenciadevolucion"),
+    ("asignaciones", "change_evidenciadevolucion"),
+    ("asignaciones", "delete_evidenciadevolucion"),
+    ("actas", "view_actaentrega"),
+    ("actas", "add_actaentrega"),
+    ("actas", "change_actaentrega"),
+    ("facturas", "view_facturacompra"),
+    ("facturas", "add_facturacompra"),
+    ("facturas", "change_facturacompra"),
+    ("facturas", "delete_facturacompra"),
+    ("facturas", "associate_facturacompra"),
+    ("facturas", "download_facturacompra"),
+    ("facturas", "replace_facturacompra"),
+    ("facturas", "archive_facturacompra"),
+    ("facturas", "view_eventofactura"),
+    ("facturas", "view_reemplazodocumentofactura"),
+    ("proveedores", "view_proveedor"),
+    ("proveedores", "add_proveedor"),
+    ("proveedores", "change_proveedor"),
+    ("proveedores", "delete_proveedor"),
+    ("proveedores", "change_proveedor_status"),
+    ("depreciacion", "view_configuracionalertasdepreciacion"),
+    ("depreciacion", "add_configuracionalertasdepreciacion"),
+    ("depreciacion", "change_configuracionalertasdepreciacion"),
+    ("depreciacion", "configure_alertas_depreciacion"),
+    ("depreciacion", "view_eventonotificaciondepreciacion"),
+    ("agente", "view_equipoagente"),
+    ("agente", "add_equipoagente"),
+    ("agente", "change_equipoagente"),
+    ("agente", "delete_equipoagente"),
+)
 
 OPERADOR_PERMISSIONS = (
     ("actas", "view_actaentrega"),
@@ -324,7 +437,9 @@ def _apply_entra_role_to_user(user, perfil: PerfilUsuario, roles: list[str], *, 
         return
 
     rol_funcional, pais_codigo = _parse_entra_roles(roles)
-    managed_groups = list(Group.objects.filter(name__in=[GROUP_OPERADOR, GROUP_VISOR_GLOBAL]))
+    managed_groups = list(
+        Group.objects.filter(name__in=[GROUP_ADMIN_PAIS, GROUP_OPERADOR, GROUP_VISOR_GLOBAL])
+    )
     if managed_groups:
         user.groups.remove(*managed_groups)
 
@@ -340,11 +455,22 @@ def _apply_entra_role_to_user(user, perfil: PerfilUsuario, roles: list[str], *, 
         return
 
     if rol_funcional == "admin":
+        if pais_codigo:
+            user.is_staff = True
+            user.is_superuser = False
+            user.save(update_fields=["is_staff", "is_superuser"])
+            admin_pais_group = _ensure_permission_group(GROUP_ADMIN_PAIS, ADMIN_PAIS_PERMISSIONS)
+            user.groups.add(admin_pais_group)
+            perfil.es_visor_global = False
+            perfil.pais = _resolve_pais_por_codigo(pais_codigo)
+            perfil.save(update_fields=["es_visor_global", "pais", "updated_at"])
+            return
+
         user.is_staff = True
         user.is_superuser = True
         user.save(update_fields=["is_staff", "is_superuser"])
         perfil.es_visor_global = False
-        perfil.pais = _resolve_pais_por_codigo(pais_codigo) if pais_codigo else None
+        perfil.pais = None
         perfil.save(update_fields=["es_visor_global", "pais", "updated_at"])
         return
 
