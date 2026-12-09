@@ -165,6 +165,13 @@ GLPI_AGENT_TOKEN = config("GLPI_AGENT_TOKEN", default="").strip()
 GLPI_AGENT_USERNAME = config("GLPI_AGENT_USERNAME", default="").strip()
 GLPI_AGENT_PASSWORD = config("GLPI_AGENT_PASSWORD", default="").strip()
 GLPI_AGENT_PROLOG_FREQ = config("GLPI_AGENT_PROLOG_FREQ", default=24, cast=int)
+ENTRA_ENABLED = env_bool("ENTRA_ENABLED", False)
+ENTRA_LOCAL_LOGIN_ENABLED = env_bool("ENTRA_LOCAL_LOGIN_ENABLED", True)
+ENTRA_TENANT_ID = config("ENTRA_TENANT_ID", default="").strip()
+ENTRA_CLIENT_ID = config("ENTRA_CLIENT_ID", default="").strip()
+ENTRA_CLIENT_SECRET = config("ENTRA_CLIENT_SECRET", default="").strip()
+ENTRA_REDIRECT_URI = config("ENTRA_REDIRECT_URI", default="").strip()
+ENTRA_REQUIRE_MFA_CLAIM = env_bool("ENTRA_REQUIRE_MFA_CLAIM", False)
 
 USE_X_FORWARDED_HOST = IS_PRODUCTION
 SECURE_PROXY_SSL_HEADER = ("HTTP_X_FORWARDED_PROTO", "https")

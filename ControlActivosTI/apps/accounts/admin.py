@@ -11,7 +11,7 @@ class PerfilUsuarioInline(admin.StackedInline):
     model = PerfilUsuario
     can_delete = False
     verbose_name_plural = "Alcance por país / Perfil"
-    fields = ("pais", "es_visor_global", "telefono", "cargo_visible", "foto", "bio")
+    fields = ("pais", "es_visor_global", "entra_oid", "telefono", "cargo_visible", "foto", "bio")
 
 
 class CustomUserAdmin(BaseUserAdmin):
@@ -42,12 +42,22 @@ admin.site.register(User, CustomUserAdmin)
 
 @admin.register(PerfilUsuario)
 class PerfilUsuarioAdmin(admin.ModelAdmin):
-    list_display = ("user", "pais", "es_visor_global", "telefono", "cargo_visible", "updated_at")
+    list_display = (
+        "user",
+        "pais",
+        "es_visor_global",
+        "entra_oid",
+        "telefono",
+        "cargo_visible",
+        "updated_at",
+    )
     list_filter = ("pais", "es_visor_global")
     search_fields = (
         "user__username",
         "user__first_name",
         "user__last_name",
+        "user__email",
+        "entra_oid",
         "telefono",
         "cargo_visible",
     )

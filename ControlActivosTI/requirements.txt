@@ -12,3 +12,4 @@ sqlparse==0.6.0
 tzdata==2025.3
 gunicorn==23.0.0
 cryptography==50.0.0
+msal==1.39.0

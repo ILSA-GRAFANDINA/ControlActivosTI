@@ -28,6 +28,14 @@ class PerfilUsuario(models.Model):
         default=False,
         help_text="Permite visualizar en modo solo lectura la información de todos los países.",
     )
+    entra_oid = models.CharField(
+        max_length=64,
+        unique=True,
+        null=True,
+        blank=True,
+        verbose_name="Microsoft Entra Object ID",
+        help_text="Identificador único (oid) de la cuenta en Microsoft Entra ID.",
+    )
     foto = models.ImageField(upload_to=ruta_foto_perfil, blank=True, null=True)
     telefono = models.CharField(max_length=30, blank=True)
     cargo_visible = models.CharField(max_length=120, blank=True)
@@ -37,6 +45,11 @@ class PerfilUsuario(models.Model):
     class Meta:
         verbose_name = "perfil de usuario"
         verbose_name_plural = "perfiles de usuario"
+
+    def save(self, *args, **kwargs):
+        if self.entra_oid is not None:
+            self.entra_oid = self.entra_oid.strip() or None
+        super().save(*args, **kwargs)
 
     def __str__(self):
         return f"Perfil de {self.user.get_username()}"

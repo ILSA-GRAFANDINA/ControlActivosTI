@@ -240,6 +240,56 @@
             box-shadow: 0 18px 36px rgba(0, 0, 0, .28);
         }
 
+        .auth-divider {
+            display: flex;
+            align-items: center;
+            gap: 12px;
+            margin: 18px 0;
+            color: var(--text-soft);
+            font-size: .78rem;
+        }
+
+        .auth-divider::before,
+        .auth-divider::after {
+            flex: 1;
+            height: 1px;
+            content: "";
+            background: rgba(255, 255, 255, .12);
+        }
+
+        .microsoft-button {
+            display: inline-flex;
+            width: 100%;
+            min-height: 52px;
+            align-items: center;
+            justify-content: center;
+            gap: 12px;
+            padding: 0 18px;
+            border: 1px solid rgba(255, 255, 255, .16);
+            border-radius: 16px;
+            color: var(--text-main);
+            background: rgba(255, 255, 255, .07);
+            font: inherit;
+            font-size: .9rem;
+            font-weight: 600;
+            text-decoration: none;
+            transition: transform .2s, background .2s, border-color .2s;
+        }
+
+        .microsoft-button:hover {
+            transform: translateY(-1px);
+            color: #ffffff;
+            background: rgba(255, 255, 255, .13);
+            border-color: rgba(255, 255, 255, .28);
+            text-decoration: none;
+        }
+
+        .microsoft-button svg {
+            width: 20px;
+            height: 20px;
+            flex-shrink: 0;
+        }
+
         .access-help {
             margin: 22px 0 0;
             color: var(--text-muted);
@@ -287,10 +337,11 @@
 
             {% if messages %}
                 {% for message in messages %}
-                    <div class="alert info" role="status">{{ message }}</div>
+                    <div class="alert {% if 'error' not in message.tags %}info{% endif %}" role="{% if 'error' in message.tags %}alert{% else %}status{% endif %}">{{ message }}</div>
                 {% endfor %}
             {% endif %}
 
+            {% if local_login_enabled %}
             <form method="post">
                 {% csrf_token %}
                 {% if next %}<input type="hidden" name="next" value="{{ next }}">{% endif %}
@@ -330,6 +381,22 @@
 
                 <button type="submit" class="submit-button">Iniciar sesión</button>
             </form>
+            {% endif %}
+
+            {% if entra_enabled %}
+                {% if local_login_enabled %}
+                    <div class="auth-divider">o continúa con</div>
+                {% endif %}
+                <a href="{% url 'accounts:microsoft-login' %}{% if next %}?next={{ next|urlencode }}{% endif %}" class="microsoft-button">
+                    <svg viewBox="0 0 21 21" aria-hidden="true">
+                        <rect x="1" y="1" width="9" height="9" fill="#f25022"/>
+                        <rect x="11" y="1" width="9" height="9" fill="#7fba00"/>
+                        <rect x="1" y="11" width="9" height="9" fill="#00a4ef"/>
+                        <rect x="11" y="11" width="9" height="9" fill="#ffb900"/>
+                    </svg>
+                    <span>Iniciar sesión con Microsoft</span>
+                </a>
+            {% endif %}
 
             <p class="access-help" id="access-help">
                 ¿No tienes una cuenta o no puedes ingresar?<br>
