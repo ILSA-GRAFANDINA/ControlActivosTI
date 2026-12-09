@@ -15,6 +15,7 @@ from django.utils import timezone
 from django.views import View
 from django.views.generic import FormView, TemplateView
 
+from apps.accounts.scope import get_user_pais
 from apps.activos.models import Activo, EventoActivo
 from apps.asignaciones.models import Asignacion, AsignacionDetalle
 from apps.auditoria.models import RegistroAuditoria
@@ -63,6 +64,8 @@ CATALOG_CONFIG = {
         "fields": ["nombre", "descripcion", "activo"],
         "columns": ["nombre", "activo", "updated_at"],
         "admin_changelist": "admin:catalogos_area_changelist",
+        "pais_lookup": "pais",
+        "pais_field": "pais",
     },
     "cargos": {
         "model": Cargo,
@@ -81,6 +84,8 @@ CATALOG_CONFIG = {
         "fields": ["nombre", "descripcion", "activo"],
         "columns": ["nombre", "activo", "updated_at"],
         "admin_changelist": "admin:catalogos_empresa_changelist",
+        "pais_lookup": "pais",
+        "pais_field": "pais",
     },
     "departamentos": {
         "model": DepartamentoEmpresa,
@@ -90,6 +95,7 @@ CATALOG_CONFIG = {
         "fields": ["empresa", "nombre", "descripcion", "activo"],
         "columns": ["nombre", "empresa", "activo", "updated_at"],
         "admin_changelist": "admin:catalogos_departamentoempresa_changelist",
+        "pais_lookup": "empresa__pais",
     },
     "ubicaciones": {
         "model": Ubicacion,
@@ -99,6 +105,8 @@ CATALOG_CONFIG = {
         "fields": ["nombre", "descripcion", "activo"],
         "columns": ["nombre", "activo", "updated_at"],
         "admin_changelist": "admin:catalogos_ubicacion_changelist",
+        "pais_lookup": "pais",
+        "pais_field": "pais",
     },
     "ubicaciones-fisicas-activo": {
         "model": UbicacionFisicaActivo,
@@ -108,6 +116,8 @@ CATALOG_CONFIG = {
         "fields": ["nombre", "descripcion", "activo"],
         "columns": ["nombre", "activo", "updated_at"],
         "admin_changelist": "admin:catalogos_ubicacionfisicaactivo_changelist",
+        "pais_lookup": "pais",
+        "pais_field": "pais",
     },
     "tipos-activo": {
         "model": TipoActivo,
@@ -1096,8 +1106,17 @@ class Admin2CatalogsContextMixin(Admin2AccessMixin, Admin2BaseContextMixin):
     def get_catalog_model(self):
         return self.get_catalog_config()["model"]
 
-    def get_catalog_queryset(self):
+    def get_scoped_catalog_queryset(self, request=None):
+        req = request or self.request
         queryset = self.get_catalog_model().objects.all()
+        pais_lookup = self.get_catalog_config().get("pais_lookup")
+        pais = get_user_pais(req.user)
+        if pais_lookup and pais is not None:
+            queryset = queryset.filter(**{pais_lookup: pais})
+        return queryset
+
+    def get_catalog_queryset(self):
+        queryset = self.get_scoped_catalog_queryset()
         query = self.request.GET.get("q", "").strip()
         estado = self.request.GET.get("estado", "").strip()
 
@@ -1193,8 +1212,21 @@ class Admin2CatalogFormView(Admin2CatalogsContextMixin, FormView):
         context["admin2_page_subtitle"] = f"{self.action_label} registro en {config['title']}"
         return context
 
+    def get_form(self, form_class=None):
+        form = super().get_form(form_class)
+        pais = get_user_pais(self.request.user)
+        if pais is not None and "empresa" in form.fields:
+            form.fields["empresa"].queryset = Empresa.objects.filter(pais=pais).order_by("nombre")
+        return form
+
     def form_valid(self, form):
-        self.object = form.save()
+        obj = form.save(commit=False)
+        pais_field = self.get_catalog_config().get("pais_field")
+        pais = get_user_pais(self.request.user)
+        if pais_field and pais is not None:
+            setattr(obj, pais_field, pais)
+        obj.save()
+        self.object = obj
         messages.success(
             self.request,
             f"{self.get_catalog_config()['singular']} guardado correctamente.",
@@ -1210,10 +1242,12 @@ class Admin2CatalogUpdateView(Admin2CatalogFormView):
     action_label = "Actualizar"
 
     def dispatch(self, request, *args, **kwargs):
-        self.object = get_object_or_404(
-            self.get_catalog_model(),
-            pk=kwargs["pk"],
-        )
+        self.catalog_slug = kwargs["catalog_slug"]
+        if request.user.is_authenticated:
+            self.object = get_object_or_404(
+                self.get_scoped_catalog_queryset(request),
+                pk=kwargs["pk"],
+            )
         return super().dispatch(request, *args, **kwargs)
 
 
