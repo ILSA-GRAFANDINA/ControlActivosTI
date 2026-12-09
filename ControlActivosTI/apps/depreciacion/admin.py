@@ -1,11 +1,16 @@
 from django.contrib import admin
 
+from apps.accounts.scope import PaisScopeAdminMixin
+
 from .models import ConfiguracionAlertasDepreciacion, EventoNotificacionDepreciacion
 
 
 @admin.register(ConfiguracionAlertasDepreciacion)
-class ConfiguracionAlertasDepreciacionAdmin(admin.ModelAdmin):
+class ConfiguracionAlertasDepreciacionAdmin(PaisScopeAdminMixin, admin.ModelAdmin):
+    pais_lookup = "pais"
+    pais_field_name = "pais"
     list_display = (
+        "pais",
         "alerta_previa_meses",
         "frecuencia_recordatorio_meses",
         "mostrar_valor_residual",
@@ -13,14 +18,18 @@ class ConfiguracionAlertasDepreciacionAdmin(admin.ModelAdmin):
     )
 
     def has_add_permission(self, request):
-        return not ConfiguracionAlertasDepreciacion.objects.exists()
+        pais = self._get_scoped_pais(request)
+        if pais is not None:
+            return not ConfiguracionAlertasDepreciacion.objects.filter(pais=pais).exists()
+        return super().has_add_permission(request)
 
     def has_delete_permission(self, request, obj=None):
         return False
 
 
 @admin.register(EventoNotificacionDepreciacion)
-class EventoNotificacionDepreciacionAdmin(admin.ModelAdmin):
+class EventoNotificacionDepreciacionAdmin(PaisScopeAdminMixin, admin.ModelAdmin):
+    pais_lookup = "activo__empresa__pais"
     list_display = (
         "activo",
         "tipo",

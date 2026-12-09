@@ -1,10 +1,13 @@
 from django.contrib import admin
 
+from apps.accounts.scope import PaisScopeAdminMixin
+
 from .models import ActaEntrega
 
 
 @admin.register(ActaEntrega)
-class ActaEntregaAdmin(admin.ModelAdmin):
+class ActaEntregaAdmin(PaisScopeAdminMixin, admin.ModelAdmin):
+    pais_lookup = "asignacion__colaborador__empresa__pais"
     list_display = (
         "asignacion",
         "devolucion",

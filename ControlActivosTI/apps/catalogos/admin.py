@@ -8,6 +8,7 @@ from django.urls import reverse
 from django.utils.html import format_html
 from django.utils.http import urlencode
 
+from apps.accounts.scope import PaisScopeAdminMixin
 from apps.auditoria.models import RegistroAuditoria
 from apps.auditoria.services import registrar_evento
 
@@ -37,7 +38,7 @@ class CentroCostoAdminForm(forms.ModelForm):
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
         if "departamentos" in self.fields:
-            departamentos = DepartamentoEmpresa.objects.select_related("empresa").filter(
+            departamentos = self.fields["departamentos"].queryset.select_related("empresa").filter(
                 activo=True
             )
             empresa_id = self.data.get("empresa") if self.is_bound else None
@@ -133,10 +134,12 @@ class TipoActivoAtributoAdminForm(forms.ModelForm):
 
 
 @admin.register(Area)
-class AreaAdmin(admin.ModelAdmin):
-    list_display = ("nombre", "activo", "created_at")
+class AreaAdmin(PaisScopeAdminMixin, admin.ModelAdmin):
+    pais_lookup = "pais"
+    pais_field_name = "pais"
+    list_display = ("nombre", "pais", "activo", "created_at")
     search_fields = ("nombre",)
-    list_filter = ("activo",)
+    list_filter = ("pais", "activo")
 
 
 @admin.register(Cargo)
@@ -147,14 +150,17 @@ class CargoAdmin(admin.ModelAdmin):
 
 
 @admin.register(Empresa)
-class EmpresaAdmin(admin.ModelAdmin):
-    list_display = ("nombre", "activo", "created_at")
+class EmpresaAdmin(PaisScopeAdminMixin, admin.ModelAdmin):
+    pais_lookup = "pais"
+    pais_field_name = "pais"
+    list_display = ("nombre", "pais", "activo", "created_at")
     search_fields = ("nombre",)
-    list_filter = ("activo",)
+    list_filter = ("pais", "activo")
 
 
 @admin.register(DepartamentoEmpresa)
-class DepartamentoEmpresaAdmin(admin.ModelAdmin):
+class DepartamentoEmpresaAdmin(PaisScopeAdminMixin, admin.ModelAdmin):
+    pais_lookup = "empresa__pais"
     list_display = ("nombre", "empresa", "activo", "created_at")
     search_fields = ("nombre", "empresa__nombre")
     list_filter = ("empresa", "activo")
@@ -163,21 +169,26 @@ class DepartamentoEmpresaAdmin(admin.ModelAdmin):
 
 
 @admin.register(Ubicacion)
-class UbicacionAdmin(admin.ModelAdmin):
-    list_display = ("nombre", "activo", "created_at")
+class UbicacionAdmin(PaisScopeAdminMixin, admin.ModelAdmin):
+    pais_lookup = "pais"
+    pais_field_name = "pais"
+    list_display = ("nombre", "pais", "activo", "created_at")
     search_fields = ("nombre",)
-    list_filter = ("activo",)
+    list_filter = ("pais", "activo")
 
 
 @admin.register(UbicacionFisicaActivo)
-class UbicacionFisicaActivoAdmin(admin.ModelAdmin):
-    list_display = ("nombre", "activo", "created_at")
+class UbicacionFisicaActivoAdmin(PaisScopeAdminMixin, admin.ModelAdmin):
+    pais_lookup = "pais"
+    pais_field_name = "pais"
+    list_display = ("nombre", "pais", "activo", "created_at")
     search_fields = ("nombre",)
-    list_filter = ("activo",)
+    list_filter = ("pais", "activo")
 
 
 @admin.register(CentroCosto)
-class CentroCostoAdmin(admin.ModelAdmin):
+class CentroCostoAdmin(PaisScopeAdminMixin, admin.ModelAdmin):
+    pais_lookup = "empresa__pais"
     form = CentroCostoAdminForm
     list_display = (
         "codigo",

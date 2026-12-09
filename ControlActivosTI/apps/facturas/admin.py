@@ -1,10 +1,13 @@
 from django.contrib import admin
 
+from apps.accounts.scope import PaisScopeAdminMixin
+
 from .models import EventoFactura, FacturaCompra, ReemplazoDocumentoFactura
 
 
 @admin.register(FacturaCompra)
-class FacturaCompraAdmin(admin.ModelAdmin):
+class FacturaCompraAdmin(PaisScopeAdminMixin, admin.ModelAdmin):
+    pais_lookup = "empresa__pais"
     list_display = (
         "numero_factura",
         "proveedor",
@@ -30,7 +33,8 @@ class FacturaCompraAdmin(admin.ModelAdmin):
 
 
 @admin.register(ReemplazoDocumentoFactura)
-class ReemplazoDocumentoFacturaAdmin(admin.ModelAdmin):
+class ReemplazoDocumentoFacturaAdmin(PaisScopeAdminMixin, admin.ModelAdmin):
+    pais_lookup = "factura__empresa__pais"
     list_display = ("factura", "reemplazado_por", "created_at")
     readonly_fields = [field.name for field in ReemplazoDocumentoFactura._meta.fields]
 

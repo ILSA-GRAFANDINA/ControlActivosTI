@@ -1,6 +1,8 @@
 from django.contrib import admin
 from django.utils.html import format_html
 
+from apps.accounts.scope import PaisScopeAdminMixin
+
 from .forms import ActivoAdminForm, EventoActivoAdminForm, FotoActivoInlineForm
 from .models import Activo, EventoActivo, FotoActivo, ValorAtributoActivo
 
@@ -41,7 +43,8 @@ class ValorAtributoActivoInline(admin.TabularInline):
 
 
 @admin.register(Activo)
-class ActivoAdmin(admin.ModelAdmin):
+class ActivoAdmin(PaisScopeAdminMixin, admin.ModelAdmin):
+    pais_lookup = "empresa__pais"
     form = ActivoAdminForm
     list_display = (
         "codigo",
@@ -134,7 +137,8 @@ class ActivoAdmin(admin.ModelAdmin):
 
 
 @admin.register(EventoActivo)
-class EventoActivoAdmin(admin.ModelAdmin):
+class EventoActivoAdmin(PaisScopeAdminMixin, admin.ModelAdmin):
+    pais_lookup = "activo__empresa__pais"
     form = EventoActivoAdminForm
     list_display = (
         "activo",

@@ -1,5 +1,7 @@
 from django.contrib import admin
 
+from apps.accounts.scope import PaisScopeAdminMixin
+
 from .models import (
     Asignacion,
     AsignacionDetalle,
@@ -39,7 +41,8 @@ class AsignacionDetalleInline(admin.TabularInline):
 
 
 @admin.register(Asignacion)
-class AsignacionAdmin(admin.ModelAdmin):
+class AsignacionAdmin(PaisScopeAdminMixin, admin.ModelAdmin):
+    pais_lookup = "colaborador__empresa__pais"
     list_display = (
         "codigo_asignacion",
         "colaborador",
@@ -144,7 +147,8 @@ class AsignacionAdmin(admin.ModelAdmin):
 
 
 @admin.register(AsignacionDetalle)
-class AsignacionDetalleAdmin(admin.ModelAdmin):
+class AsignacionDetalleAdmin(PaisScopeAdminMixin, admin.ModelAdmin):
+    pais_lookup = "asignacion__colaborador__empresa__pais"
     list_display = (
         "asignacion",
         "activo",
@@ -178,7 +182,8 @@ class DevolucionDetalleInline(admin.TabularInline):
 
 
 @admin.register(Devolucion)
-class DevolucionAdmin(admin.ModelAdmin):
+class DevolucionAdmin(PaisScopeAdminMixin, admin.ModelAdmin):
+    pais_lookup = "asignacion__colaborador__empresa__pais"
     list_display = (
         "codigo_devolucion",
         "asignacion",
@@ -200,7 +205,8 @@ class DevolucionAdmin(admin.ModelAdmin):
 
 
 @admin.register(DevolucionDetalle)
-class DevolucionDetalleAdmin(admin.ModelAdmin):
+class DevolucionDetalleAdmin(PaisScopeAdminMixin, admin.ModelAdmin):
+    pais_lookup = "devolucion__asignacion__colaborador__empresa__pais"
     list_display = (
         "devolucion",
         "detalle_asignacion",

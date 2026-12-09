@@ -1,10 +1,13 @@
 from django.contrib import admin
 
+from apps.accounts.scope import PaisScopeAdminMixin
+
 from .models import Colaborador
 
 
 @admin.register(Colaborador)
-class ColaboradorAdmin(admin.ModelAdmin):
+class ColaboradorAdmin(PaisScopeAdminMixin, admin.ModelAdmin):
+    pais_lookup = "empresa__pais"
     list_display = (
         "apellidos",
         "nombres",
