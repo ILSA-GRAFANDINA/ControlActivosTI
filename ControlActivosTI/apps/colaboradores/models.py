@@ -25,7 +25,7 @@ class Colaborador(models.Model):
         unique=True,
         db_index=True,
     )
-    correo_corporativo = models.EmailField(unique=True)
+    correo_corporativo = models.EmailField(db_index=True)
     empresa = models.ForeignKey(
         Empresa,
         on_delete=models.PROTECT,

@@ -561,3 +561,53 @@ class ColaboradorUpdateViewTests(TestCase):
             Colaborador.EstadoColaborador.INACTIVO,
         )
         self.assertEqual(self.colaborador.observaciones, "Datos actualizados")
+
+    def test_create_view_allows_duplicate_email_but_blocks_duplicate_cedula(self):
+        self.client.force_login(self.user)
+
+        # Mismo correo corporativo con distinta cédula: permitido
+        resp_ok = self.client.post(
+            reverse("colaboradores:nuevo"),
+            {
+                "nombres": "Carlos",
+                "apellidos": "Mendoza",
+                "cedula": "0912345678",
+                "correo_corporativo": self.colaborador.correo_corporativo,
+                "empresa": self.empresa.pk,
+                "cargo": self.cargo.pk,
+                "area": self.area.pk,
+                "ubicacion": self.ubicacion.pk,
+                "centro_costo": "",
+                "estado": Colaborador.EstadoColaborador.ACTIVO,
+                "fecha_ingreso": "2024-02-15",
+                "observaciones": "Comparte correo de area",
+            },
+        )
+        self.assertEqual(resp_ok.status_code, 302)
+        self.assertEqual(
+            Colaborador.objects.filter(
+                correo_corporativo=self.colaborador.correo_corporativo
+            ).count(),
+            2,
+        )
+
+        # Misma cédula: sigue bloqueada
+        resp_dup_cedula = self.client.post(
+            reverse("colaboradores:nuevo"),
+            {
+                "nombres": "Pedro",
+                "apellidos": "Duplicado",
+                "cedula": self.colaborador.cedula,
+                "correo_corporativo": "otro@example.com",
+                "empresa": self.empresa.pk,
+                "cargo": self.cargo.pk,
+                "area": self.area.pk,
+                "ubicacion": self.ubicacion.pk,
+                "centro_costo": "",
+                "estado": Colaborador.EstadoColaborador.ACTIVO,
+                "fecha_ingreso": "2024-02-15",
+                "observaciones": "",
+            },
+        )
+        self.assertEqual(resp_dup_cedula.status_code, 200)
+        self.assertIn("cedula", resp_dup_cedula.context["form"].errors)
