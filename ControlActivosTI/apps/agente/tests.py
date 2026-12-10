@@ -259,3 +259,128 @@ class GlpiAgentConciliacionTests(TestCase):
         self.assertContains(resp, "Prellenado desde GLPI-Agent")
         self.assertContains(resp, "DLL999888")
         self.assertContains(resp, "16 GB")
+
+
+class GlpiAgentPaisIsolationTests(TestCase):
+    def setUp(self):
+        from django.contrib.auth import get_user_model
+
+        from apps.accounts.models import PerfilUsuario
+        from apps.activos.models import Activo
+        from apps.catalogos.models import (
+            Empresa,
+            EstadoActivo,
+            Pais,
+            TipoActivo,
+            UbicacionFisicaActivo,
+        )
+
+        User = get_user_model()
+        self.pais_ec, _ = Pais.objects.get_or_create(
+            codigo="EC", defaults={"nombre": "Ecuador", "longitud_documento_persona": 10}
+        )
+        self.pais_pe, _ = Pais.objects.get_or_create(
+            codigo="PE", defaults={"nombre": "Perú", "longitud_documento_persona": 8}
+        )
+        self.empresa_ec = Empresa.objects.create(nombre="ILSA", pais=self.pais_ec)
+        self.empresa_pe = Empresa.objects.create(nombre="ILSA Peru", pais=self.pais_pe)
+        self.tipo = TipoActivo.objects.create(nombre="Laptop")
+        self.estado = EstadoActivo.objects.create(nombre="Disponible", permite_asignacion=True)
+        self.ubi_ec = UbicacionFisicaActivo.objects.create(nombre="Matriz EC", pais=self.pais_ec)
+        self.ubi_pe = UbicacionFisicaActivo.objects.create(nombre="Sede Lima", pais=self.pais_pe)
+
+        self.user_ec = User.objects.create_user("op_ec", "op_ec@ilsa.la", "Pass12345!")
+        PerfilUsuario.objects.create(user=self.user_ec, pais=self.pais_ec)
+
+        self.user_pe = User.objects.create_user("op_pe", "op_pe@ilsa.la", "Pass12345!")
+        PerfilUsuario.objects.create(user=self.user_pe, pais=self.pais_pe)
+
+        self.admin_global = User.objects.create_superuser(
+            "admin_glob_ag", "admin@ilsa.la", "Pass12345!"
+        )
+
+        self.equipo_ec = EquipoAgente.objects.create(
+            device_id="PC-EC-001",
+            hostname="PC-EC-001",
+            tag="ILSA-EC",
+            serial="SER-EC-001",
+            marca="Dell",
+            modelo="Latitude 5430",
+        )
+        self.equipo_pe = EquipoAgente.objects.create(
+            device_id="PC-PE-001",
+            hostname="PC-PE-001",
+            tag="ILSA Peru-PE",
+            serial="SER-PE-001",
+            marca="Lenovo",
+            modelo="ThinkPad T14",
+        )
+        self.activo_ec = Activo.objects.create(
+            tipo_activo=self.tipo,
+            empresa=self.empresa_ec,
+            ubicacion_fisica=self.ubi_ec,
+            estado_activo=self.estado,
+            marca="Dell",
+            modelo="Latitude",
+            serie="DUAL-SER-001",
+        )
+
+    def test_aislamiento_por_tag_en_lista_detalle_y_acciones(self):
+        # Usuario de Ecuador solo ve equipos -EC
+        self.client.force_login(self.user_ec)
+        resp_ec = self.client.get("/agente/")
+        self.assertEqual(resp_ec.status_code, 200)
+        self.assertContains(resp_ec, "PC-EC-001")
+        self.assertNotContains(resp_ec, "PC-PE-001")
+        self.assertEqual(resp_ec.context["total_equipos"], 1)
+        self.assertEqual(self.client.get(f"/agente/{self.equipo_pe.pk}/").status_code, 404)
+        self.assertEqual(self.client.post(f"/agente/{self.equipo_pe.pk}/ignorar/").status_code, 404)
+        self.assertEqual(self.client.get(f"/agente/{self.equipo_pe.pk}/vincular/").status_code, 404)
+
+        # Usuario de Perú solo ve equipos -PE
+        self.client.force_login(self.user_pe)
+        resp_pe = self.client.get("/agente/")
+        self.assertEqual(resp_pe.status_code, 200)
+        self.assertContains(resp_pe, "PC-PE-001")
+        self.assertNotContains(resp_pe, "PC-EC-001")
+        self.assertEqual(resp_pe.context["total_equipos"], 1)
+        self.assertEqual(self.client.get(f"/agente/{self.equipo_ec.pk}/").status_code, 404)
+        self.assertEqual(self.client.post(f"/agente/{self.equipo_ec.pk}/ignorar/").status_code, 404)
+
+        # Perú no puede prellenar /activos/nuevo/ desde un equipo de Ecuador
+        resp_cross = self.client.get(f"/activos/nuevo/?equipo_agente={self.equipo_ec.pk}")
+        self.assertEqual(resp_cross.status_code, 200)
+        self.assertNotContains(resp_cross, "SER-EC-001")
+
+        # Perú sí prellena desde su equipo -PE y sugiere la empresa de Perú
+        resp_own = self.client.get(f"/activos/nuevo/?equipo_agente={self.equipo_pe.pk}")
+        self.assertEqual(resp_own.status_code, 200)
+        self.assertContains(resp_own, "SER-PE-001")
+        self.assertEqual(resp_own.context["form"].initial.get("empresa"), self.empresa_pe.pk)
+
+        # Admin Global ve equipos de ambos países
+        self.client.force_login(self.admin_global)
+        resp_glob = self.client.get("/agente/")
+        self.assertContains(resp_glob, "PC-EC-001")
+        self.assertContains(resp_glob, "PC-PE-001")
+        self.assertEqual(resp_glob.context["total_equipos"], 2)
+
+    def test_autovinculacion_por_serial_respeta_pais_del_tag(self):
+        payload = {
+            "action": "inventory",
+            "deviceid": "PE-SER-TEST-01",
+            "content": {
+                "accountinfo": [{"keyname": "TAG", "keyvalue": "ILSA Peru-PE"}],
+                "bios": {"smanufacturer": "Dell", "smodel": "Latitude", "ssn": "DUAL-SER-001"},
+                "hardware": {"name": "PE-SER-TEST-01", "memory": 8192},
+            },
+        }
+        resp = self.client.post(
+            "/api/agente/",
+            data=json.dumps(payload),
+            content_type="application/json",
+        )
+        self.assertEqual(resp.status_code, 200)
+        equipo = EquipoAgente.objects.get(device_id="PE-SER-TEST-01")
+        self.assertIsNone(equipo.activo_id)
+        self.assertEqual(equipo.estado_conciliacion, EquipoAgente.EstadoConciliacion.DESCUBIERTO)
