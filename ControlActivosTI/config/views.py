@@ -1,6 +1,6 @@
 import mimetypes
 
-from django.contrib.auth.mixins import LoginRequiredMixin
+from django.contrib.auth.mixins import LoginRequiredMixin, UserPassesTestMixin
 from django.core.files.storage import default_storage
 from django.db import connection
 from django.db.models import Count, Q, Sum
@@ -8,7 +8,7 @@ from django.http import FileResponse, Http404, JsonResponse
 from django.views import View
 from django.views.generic import TemplateView
 
-from apps.accounts.scope import filter_by_pais, is_global_viewer
+from apps.accounts.scope import can_access_global_viewer, filter_by_pais, is_global_viewer
 from apps.activos.models import Activo
 from apps.asignaciones.models import Asignacion, AsignacionDetalle
 from apps.catalogos.models import Empresa, Pais
@@ -66,12 +66,38 @@ class ProtectedImageView(LoginRequiredMixin, View):
         response["Cache-Control"] = "private, max-age=3600"
         return response
 
+    force_global_view = False
+
     def get_context_data(self, **kwargs):
         context = super().get_context_data(**kwargs)
+        es_vista_global = self.force_global_view or is_global_viewer(self.request.user)
 
-        activos_vigentes = filter_by_pais(
-            Activo.objects.filter(activo=True), self.request.user, "empresa__pais"
+        activos_base = Activo.objects.filter(activo=True)
+        colaboradores_base = Colaborador.objects.all()
+        asignaciones_base = Asignacion.objects.all()
+        detalles_ceco_base = AsignacionDetalle.objects.filter(
+            activa=True,
+            asignacion__estado_asignacion__in=ASIGNACIONES_ABIERTAS,
+            activo__activo=True,
         )
+
+        if es_vista_global:
+            activos_vigentes = activos_base
+            colaboradores_qs = colaboradores_base
+            asignaciones_qs = asignaciones_base
+            detalles_ceco_qs = detalles_ceco_base
+        else:
+            activos_vigentes = filter_by_pais(activos_base, self.request.user, "empresa__pais")
+            colaboradores_qs = filter_by_pais(
+                colaboradores_base, self.request.user, "empresa__pais"
+            )
+            asignaciones_qs = filter_by_pais(
+                asignaciones_base, self.request.user, "colaborador__empresa__pais"
+            )
+            detalles_ceco_qs = filter_by_pais(
+                detalles_ceco_base, self.request.user, "activo__empresa__pais"
+            )
+
         activos_propios_vigentes = activos_vigentes.filter(
             modalidad_tenencia=Activo.ModalidadTenencia.PROPIO
         )
@@ -79,12 +105,6 @@ class ProtectedImageView(LoginRequiredMixin, View):
         total_activos_arrendados = activos_vigentes.filter(
             modalidad_tenencia=Activo.ModalidadTenencia.ARRENDADO
         ).count()
-        colaboradores_qs = filter_by_pais(
-            Colaborador.objects.all(), self.request.user, "empresa__pais"
-        )
-        asignaciones_qs = filter_by_pais(
-            Asignacion.objects.all(), self.request.user, "colaborador__empresa__pais"
-        )
         total_colaboradores = colaboradores_qs.count()
         total_colaboradores_activos = colaboradores_qs.filter(
             estado=Colaborador.EstadoColaborador.ACTIVO
@@ -134,16 +154,7 @@ class ProtectedImageView(LoginRequiredMixin, View):
             .order_by("tipo_activo__nombre")
         )
         activos_por_ceco = list(
-            filter_by_pais(
-                AsignacionDetalle.objects.filter(
-                    activa=True,
-                    asignacion__estado_asignacion__in=ASIGNACIONES_ABIERTAS,
-                    activo__activo=True,
-                ),
-                self.request.user,
-                "activo__empresa__pais",
-            )
-            .values(
+            detalles_ceco_qs.values(
                 "asignacion__centro_costo__codigo",
                 "asignacion__centro_costo__nombre",
             )
@@ -192,10 +203,9 @@ class ProtectedImageView(LoginRequiredMixin, View):
             },
         ]
 
-        es_visor = is_global_viewer(self.request.user)
         kpis_por_pais = []
         kpis_por_empresa = []
-        if es_visor:
+        if es_vista_global:
             for pais in Pais.objects.filter(activo=True).order_by("nombre"):
                 activos_pais = activos_vigentes.filter(empresa__pais=pais)
                 total_p = activos_pais.count()
@@ -284,7 +294,7 @@ class ProtectedImageView(LoginRequiredMixin, View):
                 "activos_asignados": activos_asignados,
                 "valor_total_activos": valor_total_activos,
                 "totales_moneda": totales_moneda,
-                "es_visor_global": es_visor,
+                "es_vista_global": es_vista_global,
                 "tasa_ocupacion_global": (
                     round((activos_asignados / total_activos) * 100, 1) if total_activos else 0
                 ),
@@ -330,6 +340,18 @@ class InicioView(ProtectedImageView, TemplateView):
         if is_global_viewer(self.request.user):
             return ["dashboard/inicio_global.html"]
         return [self.template_name]
+
+    def get(self, request, *args, **kwargs):
+        return TemplateView.get(self, request, *args, **kwargs)
+
+
+class VisorGlobalView(UserPassesTestMixin, ProtectedImageView, TemplateView):
+    template_name = "dashboard/inicio_global.html"
+    force_global_view = True
+    raise_exception = True
+
+    def test_func(self):
+        return can_access_global_viewer(self.request.user)
 
     def get(self, request, *args, **kwargs):
         return TemplateView.get(self, request, *args, **kwargs)

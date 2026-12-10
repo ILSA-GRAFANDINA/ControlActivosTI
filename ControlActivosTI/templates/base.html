@@ -51,17 +51,31 @@
             <nav class="app-nav flex flex-1 flex-col gap-6">
                 <div>
                     <p class="mb-3 px-3 text-xs font-semibold uppercase tracking-[0.22em] text-slate-500">General</p>
-                    <a
-                        href="/dashboard/"
-                        data-nav-label="Dashboard"
-                        class="flex items-center gap-3 rounded-xl px-4 py-3 text-sm font-medium transition {% if request.path == '/dashboard/' or request.path == '/' %}bg-cyan-500/15 text-cyan-200 ring-1 ring-inset ring-cyan-400/30{% else %}text-slate-200 hover:bg-slate-800 hover:text-white{% endif %}"
-                    >
-                        <svg xmlns="http://www.w3.org/2000/svg" class="h-5 w-5 shrink-0" viewBox="0 0 20 20" fill="currentColor">
-                            <path d="M3.25 2.5a.75.75 0 0 1 .75.75v12h12a.75.75 0 0 1 0 1.5H3.25a.75.75 0 0 1-.75-.75V3.25a.75.75 0 0 1 .75-.75Z" />
-                            <path d="M6 10.25a.75.75 0 0 1 .75-.75h1.5a.75.75 0 0 1 .75.75V14H6v-3.75ZM10.5 7a.75.75 0 0 1 .75-.75h1.5a.75.75 0 0 1 .75.75v7h-3V7ZM15 4.25a.75.75 0 0 1 .75-.75h1.5a.75.75 0 0 1 .75.75V14h-3V4.25Z" />
-                        </svg>
-                        <span>Dashboard</span>
-                    </a>
+                    <div class="space-y-2">
+                        <a
+                            href="/dashboard/"
+                            data-nav-label="Dashboard"
+                            class="flex items-center gap-3 rounded-xl px-4 py-3 text-sm font-medium transition {% if request.path == '/dashboard/' or request.path == '/' %}bg-cyan-500/15 text-cyan-200 ring-1 ring-inset ring-cyan-400/30{% else %}text-slate-200 hover:bg-slate-800 hover:text-white{% endif %}"
+                        >
+                            <svg xmlns="http://www.w3.org/2000/svg" class="h-5 w-5 shrink-0" viewBox="0 0 20 20" fill="currentColor">
+                                <path d="M3.25 2.5a.75.75 0 0 1 .75.75v12h12a.75.75 0 0 1 0 1.5H3.25a.75.75 0 0 1-.75-.75V3.25a.75.75 0 0 1 .75-.75Z" />
+                                <path d="M6 10.25a.75.75 0 0 1 .75-.75h1.5a.75.75 0 0 1 .75.75V14H6v-3.75ZM10.5 7a.75.75 0 0 1 .75-.75h1.5a.75.75 0 0 1 .75.75v7h-3V7ZM15 4.25a.75.75 0 0 1 .75-.75h1.5a.75.75 0 0 1 .75.75V14h-3V4.25Z" />
+                            </svg>
+                            <span>Dashboard</span>
+                        </a>
+                        {% if puede_ver_visor_global and not es_visor_global %}
+                        <a
+                            href="{% url 'dashboard-visor-global' %}"
+                            data-nav-label="Visor global"
+                            class="flex items-center gap-3 rounded-xl px-4 py-3 text-sm font-medium transition {% if request.path == '/dashboard/visor-global/' %}bg-cyan-500/15 text-cyan-200 ring-1 ring-inset ring-cyan-400/30{% else %}text-slate-200 hover:bg-slate-800 hover:text-white{% endif %}"
+                        >
+                            <svg xmlns="http://www.w3.org/2000/svg" class="h-5 w-5 shrink-0" viewBox="0 0 20 20" fill="currentColor">
+                                <path fill-rule="evenodd" d="M18 10a8 8 0 1 1-16 0 8 8 0 0 1 16 0Zm-1.5 0a6.5 6.5 0 0 1-11.09 4.6l2.53-2.53a2.25 2.25 0 0 0 .66-1.59v-.48a1.5 1.5 0 0 1 1.5-1.5h.75a1.5 1.5 0 0 0 1.5-1.5v-.5a.75.75 0 0 1 .75-.75h1.95A6.47 6.47 0 0 1 16.5 10ZM10 3.5a6.47 6.47 0 0 0-4.96 2.31l1.21 1.21a1.5 1.5 0 0 0 1.06.44h.94A1.75 1.75 0 0 0 10 5.71V3.5Z" clip-rule="evenodd" />
+                            </svg>
+                            <span>Visor global</span>
+                        </a>
+                        {% endif %}
+                    </div>
                 </div>
 
                 <div>

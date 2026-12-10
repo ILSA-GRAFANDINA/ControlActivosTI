@@ -23,7 +23,7 @@ from .admin2_views import (
     Admin2SeguridadView,
     Admin2UsuariosView,
 )
-from .views import HealthView, InicioView, ProtectedImageView
+from .views import HealthView, InicioView, ProtectedImageView, VisorGlobalView
 
 admin.site.site_header = "ControlActivosTI"
 admin.site.site_title = "ControlActivosTI Admin"
@@ -94,6 +94,7 @@ urlpatterns = [
     path("admin2/auditoria/", Admin2AuditoriaView.as_view(), name="admin2-auditoria"),
     path("", InicioView.as_view(), name="inicio-raiz"),
     path("dashboard/", InicioView.as_view(), name="dashboard-inicio"),
+    path("dashboard/visor-global/", VisorGlobalView.as_view(), name="dashboard-visor-global"),
     path("cuentas/", include("apps.accounts.urls")),
     path("activos/", include("apps.activos.urls")),
     path("colaboradores/", include("apps.colaboradores.urls")),
