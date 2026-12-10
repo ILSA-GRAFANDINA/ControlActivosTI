@@ -4,9 +4,11 @@ import logging
 import xml.etree.ElementTree as ET
 import zlib
 
-from django.db.models import F
+from django.db.models import F, Q
 
+from apps.accounts.scope import get_user_pais
 from apps.activos.models import Activo
+from apps.catalogos.models import Pais
 
 from .models import EquipoAgente
 
@@ -187,11 +189,51 @@ def parsear_solicitud_agente(raw_bytes: bytes, content_encoding: str = "", conte
     raise ValueError("Formato no soportado. Se esperaba JSON o XML de GLPI-Agent.")
 
 
-def _buscar_activo_por_serial(serial: str):
+def _extraer_pais_desde_tag(tag: str):
+    """Detecta un País activo a partir del sufijo del TAG (ej. 'ILSA-EC' -> EC, 'ILSA-PE' -> PE)."""
+    tag_limpio = (tag or "").strip()
+    if not tag_limpio:
+        return None
+    for pais in Pais.objects.filter(activo=True):
+        codigo = (pais.codigo or "").strip()
+        if not codigo:
+            continue
+        tag_upper = tag_limpio.upper()
+        cod_upper = codigo.upper()
+        if (
+            tag_upper == cod_upper
+            or tag_upper.endswith(f"-{cod_upper}")
+            or tag_upper.endswith(f"_{cod_upper}")
+            or tag_upper.endswith(f" {cod_upper}")
+        ):
+            return pais
+    return None
+
+
+def filter_equipos_agente_by_pais(queryset, user):
+    """Restringe equipos reportados por GLPI-Agent al país del usuario usando activo o sufijo TAG."""
+    pais = get_user_pais(user)
+    if pais is None:
+        return queryset
+    codigo = (pais.codigo or "").strip()
+    tag_q = (
+        Q(tag__iendswith=f"-{codigo}")
+        | Q(tag__iendswith=f"_{codigo}")
+        | Q(tag__iendswith=f" {codigo}")
+        | Q(tag__iexact=codigo)
+    )
+    return queryset.filter(Q(activo__empresa__pais=pais) | (Q(activo__isnull=True) & tag_q))
+
+
+def _buscar_activo_por_serial(serial: str, tag: str = ""):
     serial_limpio = (serial or "").strip()
     if serial_limpio.lower() in SERIALES_INVALIDOS:
         return None
-    return Activo.objects.filter(serie__iexact=serial_limpio).first()
+    qs = Activo.objects.filter(serie__iexact=serial_limpio)
+    pais_tag = _extraer_pais_desde_tag(tag)
+    if pais_tag is not None:
+        qs = qs.filter(empresa__pais=pais_tag)
+    return qs.first()
 
 
 def procesar_inventario_glpi(payload: dict) -> EquipoAgente:
@@ -293,7 +335,7 @@ def procesar_inventario_glpi(payload: dict) -> EquipoAgente:
         equipo.refresh_from_db()
 
     if not equipo.activo_id and equipo.estado_conciliacion != EquipoAgente.EstadoConciliacion.IGNORADO:
-        activo_match = _buscar_activo_por_serial(equipo.serial)
+        activo_match = _buscar_activo_por_serial(equipo.serial, equipo.tag)
         if activo_match and not hasattr(activo_match, "equipo_agente"):
             equipo.activo = activo_match
             equipo.estado_conciliacion = EquipoAgente.EstadoConciliacion.VINCULADO

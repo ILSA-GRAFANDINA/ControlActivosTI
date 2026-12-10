@@ -20,6 +20,7 @@ from apps.activos.models import Activo
 from .models import EquipoAgente
 from .services import (
     calcular_diferencias_hardware,
+    filter_equipos_agente_by_pais,
     parsear_solicitud_agente,
     procesar_inventario_glpi,
     sincronizar_hardware_a_activo,
@@ -141,7 +142,10 @@ class EquipoAgenteListView(LoginRequiredMixin, ListView):
     context_object_name = "equipos"
 
     def get_queryset(self):
-        qs = EquipoAgente.objects.select_related("activo", "activo__empresa").all()
+        qs = filter_equipos_agente_by_pais(
+            EquipoAgente.objects.select_related("activo", "activo__empresa").all(),
+            self.request.user,
+        )
         estado = (self.request.GET.get("estado") or "").strip().upper()
         if estado in EquipoAgente.EstadoConciliacion.values:
             qs = qs.filter(estado_conciliacion=estado)
@@ -160,7 +164,7 @@ class EquipoAgenteListView(LoginRequiredMixin, ListView):
 
     def get_context_data(self, **kwargs):
         context = super().get_context_data(**kwargs)
-        todos = EquipoAgente.objects.all()
+        todos = filter_equipos_agente_by_pais(EquipoAgente.objects.all(), self.request.user)
         context["total_equipos"] = todos.count()
         context["total_vinculados"] = todos.filter(
             estado_conciliacion=EquipoAgente.EstadoConciliacion.VINCULADO
@@ -181,6 +185,12 @@ class EquipoAgenteDetailView(LoginRequiredMixin, DetailView):
     model = EquipoAgente
     template_name = "agente/detalle.html"
     context_object_name = "equipo"
+
+    def get_queryset(self):
+        return filter_equipos_agente_by_pais(
+            EquipoAgente.objects.select_related("activo", "activo__empresa").all(),
+            self.request.user,
+        )
 
     def get_context_data(self, **kwargs):
         context = super().get_context_data(**kwargs)
@@ -216,7 +226,10 @@ class EquipoAgenteDetailView(LoginRequiredMixin, DetailView):
 
 class EquipoAgenteIgnorarView(LoginRequiredMixin, ReadOnlyGlobalGuardMixin, View):
     def post(self, request, pk):
-        equipo = get_object_or_404(EquipoAgente, pk=pk)
+        equipo = get_object_or_404(
+            filter_equipos_agente_by_pais(EquipoAgente.objects.all(), request.user),
+            pk=pk,
+        )
         if equipo.activo_id:
             messages.warning(
                 request,
@@ -265,7 +278,10 @@ class EquipoAgenteVincularView(LoginRequiredMixin, ReadOnlyGlobalGuardMixin, Vie
         return qs[:50]
 
     def get(self, request, pk):
-        equipo = get_object_or_404(EquipoAgente, pk=pk)
+        equipo = get_object_or_404(
+            filter_equipos_agente_by_pais(EquipoAgente.objects.all(), request.user),
+            pk=pk,
+        )
         busqueda = (request.GET.get("q") or "").strip()
         return render(
             request,
@@ -278,7 +294,10 @@ class EquipoAgenteVincularView(LoginRequiredMixin, ReadOnlyGlobalGuardMixin, Vie
         )
 
     def post(self, request, pk):
-        equipo = get_object_or_404(EquipoAgente, pk=pk)
+        equipo = get_object_or_404(
+            filter_equipos_agente_by_pais(EquipoAgente.objects.all(), request.user),
+            pk=pk,
+        )
         activo_id = (request.POST.get("activo_id") or "").strip()
         if not activo_id.isdigit():
             messages.error(request, "Debes seleccionar un activo válido para vincular.")
@@ -312,7 +331,10 @@ class EquipoAgenteVincularView(LoginRequiredMixin, ReadOnlyGlobalGuardMixin, Vie
 
 class EquipoAgenteDesvincularView(LoginRequiredMixin, ReadOnlyGlobalGuardMixin, View):
     def post(self, request, pk):
-        equipo = get_object_or_404(EquipoAgente, pk=pk)
+        equipo = get_object_or_404(
+            filter_equipos_agente_by_pais(EquipoAgente.objects.all(), request.user),
+            pk=pk,
+        )
         codigo = equipo.activo.codigo if equipo.activo_id else ""
         equipo.activo = None
         equipo.estado_conciliacion = EquipoAgente.EstadoConciliacion.DESCUBIERTO
@@ -327,7 +349,13 @@ class EquipoAgenteDesvincularView(LoginRequiredMixin, ReadOnlyGlobalGuardMixin, 
 
 class EquipoAgenteSincronizarActivoView(LoginRequiredMixin, ReadOnlyGlobalGuardMixin, View):
     def post(self, request, pk):
-        equipo = get_object_or_404(EquipoAgente.objects.select_related("activo"), pk=pk)
+        equipo = get_object_or_404(
+            filter_equipos_agente_by_pais(
+                EquipoAgente.objects.select_related("activo"),
+                request.user,
+            ),
+            pk=pk,
+        )
         if not equipo.activo_id:
             messages.warning(request, "Este equipo todavía no está vinculado a ningún activo.")
             return redirect("agente:detalle", pk=equipo.pk)

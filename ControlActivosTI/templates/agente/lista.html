@@ -177,7 +177,7 @@
     <details class="rounded-2xl border border-slate-200 bg-slate-900 p-5 text-slate-100 shadow-sm">
         <summary class="cursor-pointer text-xs font-semibold uppercase tracking-wider text-cyan-300">Ver comando de prueba para GLPI-Agent (Windows)</summary>
         <p class="mt-2 text-xs text-slate-300">Ejecuta desde PowerShell en el equipo donde instalaste GLPI-Agent:</p>
-        <pre class="mt-3 overflow-x-auto rounded-xl bg-slate-950 p-3 text-xs text-cyan-200"><code>&amp; "C:\Program Files\GLPI-Agent\glpi-agent.bat" --server "{{ endpoint_url }}" --tag "ILSA-EC" --logger=Stderr --force --debug</code></pre>
+        <pre class="mt-3 overflow-x-auto rounded-xl bg-slate-950 p-3 text-xs text-cyan-200"><code>&amp; "C:\Program Files\GLPI-Agent\glpi-agent.bat" --server "{{ endpoint_url }}" --tag "ILSA-{{ usuario_pais.codigo|default:'EC' }}" --logger=Stderr --force --debug</code></pre>
     </details>
 </div>
 {% endblock %}

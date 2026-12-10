@@ -18,6 +18,7 @@ from apps.agente.models import EquipoAgente
 from apps.agente.services import (
     calcular_diferencias_hardware,
     datos_iniciales_activo_desde_agente,
+    filter_equipos_agente_by_pais,
 )
 from apps.asignaciones.models import AsignacionDetalle
 from apps.auditoria.models import RegistroAuditoria
@@ -706,7 +707,12 @@ class ActivoCreateView(LoginRequiredMixin, ReadOnlyGlobalGuardMixin, CreateView)
         ).strip()
         if not raw_pk.isdigit():
             return None
-        return EquipoAgente.objects.filter(pk=raw_pk, activo__isnull=True).first()
+        return (
+            filter_equipos_agente_by_pais(
+                EquipoAgente.objects.filter(pk=raw_pk, activo__isnull=True),
+                self.request.user,
+            ).first()
+        )
 
     def _get_naturaleza_solicitada(self):
         if getattr(self, "activo_en_edicion", None):
