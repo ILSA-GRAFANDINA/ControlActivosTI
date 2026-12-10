@@ -8,7 +8,6 @@ from django.urls import reverse
 from apps.accounts.entra import (
     GROUP_ADMIN_PAIS,
     GROUP_OPERADOR,
-    GROUP_VISOR_GLOBAL,
     SESSION_FLOW_KEY,
     SESSION_NEXT_KEY,
 )
@@ -327,57 +326,36 @@ class MicrosoftEntraJitAndRolesTests(TestCase):
             "ENTRA_SYNC_ROLES": True,
         }
     )
-    def test_jit_creates_visor_global_readonly_without_write_permissions(self):
-        response = self._run_callback_with_claims(
-            {
-                "oid": "oid-visor-01",
-                "tid": ENTRA_TEST_SETTINGS["ENTRA_TENANT_ID"],
-                "preferred_username": "gerencia@ilsa.la",
-                "name": "Laura Gomez",
-                "roles": ["VisorGlobal"],
-            }
-        )
-        self.assertEqual(response.status_code, 302)
-
-        user = self.User.objects.get(email="gerencia@ilsa.la")
-        self.assertEqual(user.first_name, "Laura")
-        self.assertEqual(user.last_name, "Gomez")
-        self.assertFalse(user.is_staff)
-        self.assertFalse(user.is_superuser)
-        self.assertTrue(user.groups.filter(name=GROUP_VISOR_GLOBAL).exists())
-        self.assertTrue(user.has_perm("actas.view_actaentrega"))
-        self.assertTrue(user.has_perm("facturas.view_facturacompra"))
-        self.assertTrue(user.has_perm("proveedores.view_proveedor"))
-        self.assertFalse(user.has_perm("activos.change_activo"))
-        self.assertFalse(user.has_perm("facturas.add_facturacompra"))
-
-        perfil = PerfilUsuario.objects.get(user=user)
-        self.assertTrue(perfil.es_visor_global)
-        self.assertIsNone(perfil.pais)
-
-    @override_settings(
-        **{
-            **ENTRA_TEST_SETTINGS,
-            "ENTRA_AUTO_CREATE_USERS": True,
-            "ENTRA_SYNC_ROLES": True,
-        }
-    )
-    def test_visor_global_overrides_operador_if_both_roles_assigned(self):
+    def test_entra_sync_preserves_visor_global_assigned_by_admin_global(self):
         self._run_callback_with_claims(
             {
-                "oid": "oid-conflict-01",
+                "oid": "oid-op-visor-01",
                 "tid": ENTRA_TEST_SETTINGS["ENTRA_TENANT_ID"],
-                "preferred_username": "mixto@ilsa.la",
-                "roles": ["Operador", "Pais_EC", "VisorGlobal"],
+                "preferred_username": "operador.visor@ilsa.la",
+                "roles": ["Operador_EC"],
             }
         )
-        user = self.User.objects.get(email="mixto@ilsa.la")
+        user = self.User.objects.get(email="operador.visor@ilsa.la")
         perfil = PerfilUsuario.objects.get(user=user)
+        self.assertFalse(perfil.es_visor_global)
+
+        # El Admin Global habilita Visor global en Django Admin
+        perfil.es_visor_global = True
+        perfil.save(update_fields=["es_visor_global"])
+
+        # Al volver a iniciar sesión con Entra ID se conserva es_visor_global=True y su país EC
+        self._run_callback_with_claims(
+            {
+                "oid": "oid-op-visor-01",
+                "tid": ENTRA_TEST_SETTINGS["ENTRA_TENANT_ID"],
+                "preferred_username": "operador.visor@ilsa.la",
+                "roles": ["Operador_EC"],
+            }
+        )
+        perfil.refresh_from_db()
         self.assertTrue(perfil.es_visor_global)
-        self.assertIsNone(perfil.pais)
-        self.assertFalse(user.is_staff)
-        self.assertFalse(user.is_superuser)
-        self.assertFalse(user.has_perm("activos.change_activo"))
+        self.assertEqual(perfil.pais, self.pais_ec)
+        self.assertTrue(user.has_perm("activos.change_activo"))
 
     @override_settings(
         **{
@@ -681,3 +659,56 @@ class AdminPaisIsolationTests(TestCase):
         pais_choices = list(add_get.context["adminform"].form.fields["pais"].queryset)
         self.assertIn(self.pais_ec, pais_choices)
         self.assertIn(self.pais_pe, pais_choices)
+
+        # Admin Global tiene acceso automático a la pestaña Visor global
+        dash_resp = self.client.get(reverse("dashboard-inicio"))
+        self.assertEqual(dash_resp.status_code, 200)
+        self.assertContains(dash_resp, reverse("dashboard-visor-global"))
+
+        visor_resp = self.client.get(reverse("dashboard-visor-global"))
+        self.assertEqual(visor_resp.status_code, 200)
+        self.assertTemplateUsed(visor_resp, "dashboard/inicio_global.html")
+        self.assertContains(visor_resp, "ILSA Ecuador")
+        self.assertContains(visor_resp, "ILSA Peru")
+
+    def test_visor_global_tab_adds_readonly_global_view_without_breaking_country_scope(self):
+        admin_pe = self._login_entra_user("oid-pe-tab", "admin.pe.tab@ilsa.la", ["Admin_PE"])
+
+        # Sin es_visor_global: no ve la pestaña ni puede acceder a /dashboard/visor-global/
+        dash_before = self.client.get(reverse("dashboard-inicio"))
+        self.assertEqual(dash_before.status_code, 200)
+        self.assertNotContains(dash_before, reverse("dashboard-visor-global"))
+        self.assertEqual(self.client.get(reverse("dashboard-visor-global")).status_code, 403)
+
+        # El Admin Global le activa es_visor_global en su perfil
+        admin_pe.perfil.es_visor_global = True
+        admin_pe.perfil.save(update_fields=["es_visor_global"])
+
+        # 1. En /dashboard/ conserva su dashboard de Perú y ahora ve la pestaña Visor global
+        dash_after = self.client.get(reverse("dashboard-inicio"))
+        self.assertEqual(dash_after.status_code, 200)
+        self.assertTemplateUsed(dash_after, "dashboard/inicio.html")
+        self.assertContains(dash_after, reverse("dashboard-visor-global"))
+        self.assertContains(dash_after, "Visor global")
+
+        # 2. En /dashboard/visor-global/ ve KPIs consolidados de Ecuador y Perú
+        visor_resp = self.client.get(reverse("dashboard-visor-global"))
+        self.assertEqual(visor_resp.status_code, 200)
+        self.assertTemplateUsed(visor_resp, "dashboard/inicio_global.html")
+        self.assertContains(visor_resp, "ILSA Ecuador")
+        self.assertContains(visor_resp, "ILSA Peru")
+
+        # 3. Conserva intactos sus permisos de escritura en Perú y su aislamiento respecto a Ecuador
+        changelist = self.client.get(reverse("admin:catalogos_empresa_changelist"))
+        self.assertEqual(changelist.status_code, 200)
+        self.assertContains(changelist, self.empresa_pe.nombre)
+        self.assertNotContains(changelist, self.empresa_ec.nombre)
+
+        create_pe = self.client.post(
+            reverse("admin:catalogos_empresa_add"),
+            {"nombre": "Empresa Peru Con Visor", "pais": self.pais_pe.pk, "activo": "on"},
+        )
+        self.assertEqual(create_pe.status_code, 302)
+        self.assertTrue(
+            Empresa.objects.filter(nombre="Empresa Peru Con Visor", pais=self.pais_pe).exists()
+        )
