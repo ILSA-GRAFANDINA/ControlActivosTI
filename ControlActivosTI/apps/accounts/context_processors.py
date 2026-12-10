@@ -1,6 +1,7 @@
 from apps.catalogos.models import Empresa
 
 from .models import PerfilUsuario
+from .scope import can_access_global_viewer, get_user_pais, is_global_viewer
 
 
 def current_user_profile(request):
@@ -10,12 +11,14 @@ def current_user_profile(request):
             "usuario_pais": None,
             "usuario_empresas_titulo": "",
             "es_visor_global": False,
+            "puede_ver_visor_global": False,
             "puede_editar_tenant": False,
         }
 
     profile = PerfilUsuario.objects.select_related("pais").filter(user=request.user).first()
-    visor_global = bool(profile and profile.es_visor_global)
-    usuario_pais = None if visor_global else (profile.pais if profile else None)
+    visor_solo_lectura = is_global_viewer(request.user)
+    puede_ver_global = can_access_global_viewer(request.user)
+    usuario_pais = get_user_pais(request.user)
     empresas_titulo = ""
     if usuario_pais is not None:
         empresas = list(
@@ -28,6 +31,7 @@ def current_user_profile(request):
         "current_user_profile": profile,
         "usuario_pais": usuario_pais,
         "usuario_empresas_titulo": empresas_titulo,
-        "es_visor_global": visor_global,
-        "puede_editar_tenant": not visor_global,
+        "es_visor_global": visor_solo_lectura,
+        "puede_ver_visor_global": puede_ver_global,
+        "puede_editar_tenant": not visor_solo_lectura,
     }

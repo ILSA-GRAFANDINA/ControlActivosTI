@@ -14,22 +14,36 @@ def get_user_profile(user):
 
 
 def get_user_pais(user):
-    """Retorna el País asignado al usuario, o None si es visor global o superuser sin país."""
+    """Retorna el País asignado al usuario, o None si es visor global puro o superuser sin país."""
     if not user or not getattr(user, "is_authenticated", False):
         return None
     profile = get_user_profile(user)
     if profile is not None:
-        if profile.es_visor_global:
-            return None
         if profile.pais_id:
             return profile.pais
+        if profile.es_visor_global:
+            return None
     if getattr(user, "is_superuser", False):
         return None
     return Pais.objects.filter(codigo="EC").first()
 
 
 def is_global_viewer(user):
-    """True si el usuario es visor global (ve todos los países en modo solo lectura)."""
+    """True si el usuario es visor global puro de solo lectura (sin país operativo asignado)."""
+    if not user or not getattr(user, "is_authenticated", False):
+        return False
+    if getattr(user, "is_superuser", False):
+        return False
+    profile = get_user_profile(user)
+    return bool(profile and profile.es_visor_global and not profile.pais_id)
+
+
+def can_access_global_viewer(user):
+    """True si el usuario puede abrir la pestaña Visor global (Admin Global o habilitado)."""
+    if not user or not getattr(user, "is_authenticated", False):
+        return False
+    if getattr(user, "is_superuser", False):
+        return True
     profile = get_user_profile(user)
     return bool(profile and profile.es_visor_global)
 

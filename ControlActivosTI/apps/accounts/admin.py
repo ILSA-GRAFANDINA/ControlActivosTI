@@ -23,9 +23,11 @@ class CustomUserAdmin(BaseUserAdmin):
         perfil = getattr(obj, "perfil", None)
         if not perfil:
             return "-"
+        if perfil.pais_id:
+            return perfil.pais.nombre
         if perfil.es_visor_global:
-            return "Todos (Global)"
-        return perfil.pais.nombre if perfil.pais_id else "-"
+            return "Todos (Solo lectura)"
+        return "-"
 
     @admin.display(boolean=True, description="Visor global")
     def es_visor_global_activo(self, obj):
