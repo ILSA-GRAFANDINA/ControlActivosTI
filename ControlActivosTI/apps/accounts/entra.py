@@ -23,7 +23,6 @@ SESSION_NEXT_KEY = "entra_next_url"
 
 GROUP_ADMIN_PAIS = "Entra_AdminPais"
 GROUP_OPERADOR = "Entra_Operador"
-GROUP_VISOR_GLOBAL = "Entra_VisorGlobal"
 
 ADMIN_PAIS_PERMISSIONS = (
     ("catalogos", "view_pais"),
@@ -155,16 +154,6 @@ OPERADOR_PERMISSIONS = (
     ("facturas", "download_facturacompra"),
     ("facturas", "archive_facturacompra"),
     ("facturas", "replace_facturacompra"),
-)
-
-VISOR_GLOBAL_PERMISSIONS = (
-    ("actas", "view_actaentrega"),
-    ("asignaciones", "view_asignacion"),
-    ("asignaciones", "view_devolucion"),
-    ("activos", "view_activo"),
-    ("proveedores", "view_proveedor"),
-    ("facturas", "view_facturacompra"),
-    ("facturas", "download_facturacompra"),
 )
 
 
@@ -355,30 +344,23 @@ def _extract_entra_roles(claims: dict) -> list[str]:
 def _parse_entra_roles(roles: list[str]) -> tuple[str, str | None]:
     """Interpreta los App Roles de Entra ID y retorna (rol_funcional, codigo_pais | None).
 
-    Soporta tanto roles separados (ej. ['Operador', 'Pais_EC'], ['Admin', 'Pais_CO'])
-    como roles combinados (ej. ['Operador_EC'], ['Admin_EC'], ['Admin_Global'], ['VisorGlobal']).
-    Si VisorGlobal aparece mezclado con otro rol, prevalece VisorGlobal por seguridad (solo lectura).
+    Soporta tanto roles separados (ej. ['Operador', 'Pais_EC'], ['Admin', 'Pais_PE'])
+    como roles combinados (ej. ['Operador_EC'], ['Admin_EC'], ['Admin_Global']).
+    El permiso de Visor global se gestiona exclusivamente desde Django por el Admin Global.
     """
-    es_visor = False
     es_admin = False
-    es_operador = False
     pais_codigo = None
 
     for raw in roles:
         normalized = raw.strip().lower().replace("-", "_").replace(".", "_")
-        if normalized in {"visorglobal", "visor_global"}:
-            es_visor = True
-        elif normalized in {"admin", "admin_global", "administrador"}:
+        if normalized in {"admin", "admin_global", "administrador"}:
             es_admin = True
         elif normalized.startswith("admin_"):
             es_admin = True
             suffix = normalized.split("_", 1)[1].strip().upper()
             if suffix and suffix != "GLOBAL":
                 pais_codigo = suffix
-        elif normalized == "operador":
-            es_operador = True
         elif normalized.startswith("operador_"):
-            es_operador = True
             suffix = normalized.split("_", 1)[1].strip().upper()
             if suffix:
                 pais_codigo = suffix
@@ -387,14 +369,6 @@ def _parse_entra_roles(roles: list[str]) -> tuple[str, str | None]:
             if suffix:
                 pais_codigo = suffix
 
-    if es_visor:
-        if es_admin or es_operador:
-            logger.warning(
-                "Usuario Entra ID tiene VisorGlobal mezclado con roles de escritura (%s); "
-                "se aplica VisorGlobal (solo lectura) por seguridad.",
-                roles,
-            )
-        return "visor_global", None
     if es_admin:
         return "admin", pais_codigo
     return "operador", pais_codigo
@@ -437,22 +411,9 @@ def _apply_entra_role_to_user(user, perfil: PerfilUsuario, roles: list[str], *, 
         return
 
     rol_funcional, pais_codigo = _parse_entra_roles(roles)
-    managed_groups = list(
-        Group.objects.filter(name__in=[GROUP_ADMIN_PAIS, GROUP_OPERADOR, GROUP_VISOR_GLOBAL])
-    )
+    managed_groups = list(Group.objects.filter(name__in=[GROUP_ADMIN_PAIS, GROUP_OPERADOR]))
     if managed_groups:
         user.groups.remove(*managed_groups)
-
-    if rol_funcional == "visor_global":
-        user.is_staff = False
-        user.is_superuser = False
-        user.save(update_fields=["is_staff", "is_superuser"])
-        visor_group = _ensure_permission_group(GROUP_VISOR_GLOBAL, VISOR_GLOBAL_PERMISSIONS)
-        user.groups.add(visor_group)
-        perfil.es_visor_global = True
-        perfil.pais = None
-        perfil.save(update_fields=["es_visor_global", "pais", "updated_at"])
-        return
 
     if rol_funcional == "admin":
         if pais_codigo:
@@ -461,17 +422,15 @@ def _apply_entra_role_to_user(user, perfil: PerfilUsuario, roles: list[str], *, 
             user.save(update_fields=["is_staff", "is_superuser"])
             admin_pais_group = _ensure_permission_group(GROUP_ADMIN_PAIS, ADMIN_PAIS_PERMISSIONS)
             user.groups.add(admin_pais_group)
-            perfil.es_visor_global = False
             perfil.pais = _resolve_pais_por_codigo(pais_codigo)
-            perfil.save(update_fields=["es_visor_global", "pais", "updated_at"])
+            perfil.save(update_fields=["pais", "updated_at"])
             return
 
         user.is_staff = True
         user.is_superuser = True
         user.save(update_fields=["is_staff", "is_superuser"])
-        perfil.es_visor_global = False
         perfil.pais = None
-        perfil.save(update_fields=["es_visor_global", "pais", "updated_at"])
+        perfil.save(update_fields=["pais", "updated_at"])
         return
 
     # Rol Operador (por defecto para usuarios JIT sin rol explícito o con rol Operador / Pais_XX)
@@ -480,9 +439,8 @@ def _apply_entra_role_to_user(user, perfil: PerfilUsuario, roles: list[str], *, 
     user.save(update_fields=["is_staff", "is_superuser"])
     operador_group = _ensure_permission_group(GROUP_OPERADOR, OPERADOR_PERMISSIONS)
     user.groups.add(operador_group)
-    perfil.es_visor_global = False
     perfil.pais = _resolve_pais_por_codigo(pais_codigo)
-    perfil.save(update_fields=["es_visor_global", "pais", "updated_at"])
+    perfil.save(update_fields=["pais", "updated_at"])
 
 
 def _build_unique_username(email: str, oid: str) -> str:
