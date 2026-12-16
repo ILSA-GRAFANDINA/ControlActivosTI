@@ -29,6 +29,7 @@ if IS_PRODUCTION and DEBUG:
 ALLOWED_HOSTS = config(
     "ALLOWED_HOSTS", default="" if IS_PRODUCTION else "127.0.0.1,localhost,testserver", cast=Csv()
 )
+SITE_BASE_URL = config("SITE_BASE_URL", default="").strip().rstrip("/")
 CSRF_TRUSTED_ORIGINS = config("CSRF_TRUSTED_ORIGINS", default="", cast=Csv())
 CSRF_FAILURE_VIEW = "config.error_views.csrf_failure"
 

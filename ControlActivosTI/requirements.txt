@@ -13,3 +13,4 @@ tzdata==2025.3
 gunicorn==23.0.0
 cryptography==50.0.0
 msal==1.39.0
+qrcode==8.3
