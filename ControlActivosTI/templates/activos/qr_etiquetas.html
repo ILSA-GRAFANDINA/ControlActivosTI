@@ -1,0 +1,187 @@
+{% load static %}
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>{{ titulo_pagina }} | ControlActivosTI</title>
+    <link rel="icon" type="image/svg+xml" href="{% static 'icons/favicon-app.svg' %}">
+    <script src="https://cdn.jsdelivr.net/npm/@tailwindcss/browser@4"></script>
+    <style>
+        @page {
+            margin: 10mm;
+        }
+        .qr-label-card {
+            break-inside: avoid;
+            page-break-inside: avoid;
+        }
+        @media print {
+            body {
+                background: #ffffff !important;
+                color: #000000 !important;
+            }
+            .no-print {
+                display: none !important;
+            }
+            .print-sheet {
+                padding: 0 !important;
+                max-width: none !important;
+            }
+            .qr-label-card {
+                box-shadow: none !important;
+                border-color: #94a3b8 !important;
+            }
+        }
+    </style>
+</head>
+<body class="min-h-screen bg-slate-100 text-slate-900">
+    <header class="no-print sticky top-0 z-20 border-b border-slate-200 bg-white/95 backdrop-blur">
+        <div class="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-3 px-4 py-3 sm:px-6">
+            <div class="flex flex-wrap items-center gap-3">
+                <a href="{{ volver_url }}" class="rounded-xl border border-slate-200 bg-white px-4 py-2 text-sm font-semibold text-slate-700 shadow-sm transition hover:bg-slate-50">
+                    &larr; {{ volver_texto }}
+                </a>
+                <div>
+                    <h1 class="text-base font-bold text-slate-900">{{ titulo_pagina }}</h1>
+                    <p class="text-xs text-slate-500">
+                        {% if es_individual %}
+                            Escanea desde tu teléfono para ver o editar este activo.
+                        {% else %}
+                            Mostrando {{ etiquetas|length }} etiqueta{{ etiquetas|length|pluralize }}{% if limite_aplicado %} de {{ total_encontrados }} (límite de {{ max_etiquetas }} por impresión){% endif %}.
+                        {% endif %}
+                    </p>
+                </div>
+            </div>
+
+            <div class="flex flex-wrap items-center gap-2">
+                <div class="inline-flex rounded-xl border border-slate-200 bg-slate-50 p-1 text-xs font-semibold">
+                    <button
+                        type="button"
+                        data-qr-size="estandar"
+                        class="rounded-lg px-3 py-1.5 transition {% if tamano != 'compacta' %}bg-slate-900 text-white{% else %}text-slate-600 hover:text-slate-900{% endif %}"
+                    >
+                        Estándar
+                    </button>
+                    <button
+                        type="button"
+                        data-qr-size="compacta"
+                        class="rounded-lg px-3 py-1.5 transition {% if tamano == 'compacta' %}bg-slate-900 text-white{% else %}text-slate-600 hover:text-slate-900{% endif %}"
+                    >
+                        Compacta
+                    </button>
+                </div>
+                {% if es_individual and etiquetas %}
+                    <a
+                        href="{{ etiquetas.0.qr_png_download_url }}"
+                        class="rounded-xl border border-slate-300 bg-white px-4 py-2 text-sm font-semibold text-slate-700 shadow-sm transition hover:bg-slate-50"
+                    >
+                        Descargar PNG
+                    </a>
+                {% endif %}
+                <button
+                    type="button"
+                    onclick="window.print()"
+                    class="inline-flex cursor-pointer items-center gap-2 rounded-xl bg-cyan-600 px-4 py-2 text-sm font-semibold text-white shadow-sm transition hover:bg-cyan-700"
+                >
+                    <svg xmlns="http://www.w3.org/2000/svg" class="h-4 w-4" viewBox="0 0 20 20" fill="currentColor" aria-hidden="true">
+                        <path fill-rule="evenodd" d="M5 2.75C5 1.784 5.784 1 6.75 1h6.5c.966 0 1.75.784 1.75 1.75v3.552c.377.046.752.097 1.126.153A2.212 2.212 0 0 1 18 8.653v4.097A2.25 2.25 0 0 1 15.75 15h-.241l.305 1.984A1.75 1.75 0 0 1 14.084 19H5.915a1.75 1.75 0 0 1-1.73-2.016L4.492 15H4.25A2.25 2.25 0 0 1 2 12.75V8.653c0-1.082.775-2.034 1.874-2.198.374-.056.75-.107 1.127-.153L5 2.75Zm8.5 0v3.397a41.533 41.533 0 0 0-7 0V2.75a.25.25 0 0 1 .25-.25h6.5a.25.25 0 0 1 .25.25ZM6.608 12.5a.25.25 0 0 0-.247.212l-.693 4.5a.25.25 0 0 0 .247.288h8.17a.25.25 0 0 0 .246-.288l-.692-4.5a.25.25 0 0 0-.247-.212H6.608Z" clip-rule="evenodd" />
+                    </svg>
+                    <span>Imprimir</span>
+                </button>
+            </div>
+        </div>
+    </header>
+
+    <main class="print-sheet mx-auto max-w-6xl px-4 py-6 sm:px-6">
+        {% if limite_aplicado %}
+            <div class="no-print mb-5 rounded-2xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-800">
+                Se muestran las primeras <strong>{{ max_etiquetas }}</strong> etiquetas de {{ total_encontrados }} activos encontrados. Usa los filtros del listado si necesitas imprimir un grupo específico.
+            </div>
+        {% endif %}
+
+        {% if etiquetas %}
+            <div
+                id="qr-grid"
+                class="grid gap-4 {% if es_individual %}max-w-md mx-auto grid-cols-1{% elif tamano == 'compacta' %}grid-cols-2 sm:grid-cols-3 lg:grid-cols-4{% else %}grid-cols-1 sm:grid-cols-2 lg:grid-cols-3{% endif %}"
+                data-individual="{% if es_individual %}1{% else %}0{% endif %}"
+            >
+                {% for item in etiquetas %}
+                    <article class="qr-label-card flex items-center gap-4 rounded-2xl border border-slate-300 bg-white p-4 shadow-sm">
+                        <div class="shrink-0 rounded-xl border border-slate-200 bg-white p-1.5">
+                            <img
+                                src="{{ item.qr_svg_url }}"
+                                alt="Código QR de {{ item.activo.codigo }}"
+                                class="qr-img {% if tamano == 'compacta' %}h-20 w-20{% else %}h-28 w-28{% endif %} object-contain"
+                            >
+                        </div>
+                        <div class="min-w-0 flex-1">
+                            <p class="truncate text-[10px] font-bold uppercase tracking-[0.16em] text-slate-500">
+                                ControlActivosTI{% if item.activo.empresa %} &middot; {{ item.activo.empresa.nombre }}{% endif %}
+                            </p>
+                            <p class="mt-1 truncate font-mono text-lg font-extrabold tracking-tight text-slate-950">
+                                {{ item.activo.codigo }}
+                            </p>
+                            <p class="mt-0.5 truncate text-xs font-semibold text-slate-700">
+                                {{ item.activo.marca }} {{ item.activo.modelo }}
+                            </p>
+                            <p class="mt-1 truncate font-mono text-[11px] text-slate-600">
+                                S/N: {{ item.activo.serie|default:"S/N" }}
+                            </p>
+                            {% if item.activo.ubicacion_fisica %}
+                                <p class="mt-0.5 truncate text-[10px] text-slate-500">
+                                    {{ item.activo.ubicacion_fisica.nombre }}
+                                </p>
+                            {% endif %}
+                        </div>
+                    </article>
+                {% endfor %}
+            </div>
+        {% else %}
+            <div class="rounded-2xl border border-dashed border-slate-300 bg-white px-6 py-12 text-center text-sm text-slate-500">
+                No se encontraron activos para generar etiquetas QR con los filtros actuales.
+            </div>
+        {% endif %}
+    </main>
+
+    <script>
+        (() => {
+            const buttons = document.querySelectorAll("[data-qr-size]");
+            const grid = document.getElementById("qr-grid");
+            if (!buttons.length || !grid) return;
+
+            const isIndividual = grid.dataset.individual === "1";
+            buttons.forEach((btn) => {
+                btn.addEventListener("click", () => {
+                    const size = btn.dataset.qrSize;
+                    buttons.forEach((b) => {
+                        const active = b.dataset.qrSize === size;
+                        b.classList.toggle("bg-slate-900", active);
+                        b.classList.toggle("text-white", active);
+                        b.classList.toggle("text-slate-600", !active);
+                    });
+
+                    const imgs = grid.querySelectorAll(".qr-img");
+                    imgs.forEach((img) => {
+                        img.classList.toggle("h-20", size === "compacta");
+                        img.classList.toggle("w-20", size === "compacta");
+                        img.classList.toggle("h-28", size !== "compacta");
+                        img.classList.toggle("w-28", size !== "compacta");
+                    });
+
+                    if (!isIndividual) {
+                        grid.classList.remove(
+                            "grid-cols-1", "grid-cols-2", "sm:grid-cols-2", "sm:grid-cols-3",
+                            "lg:grid-cols-3", "lg:grid-cols-4"
+                        );
+                        if (size === "compacta") {
+                            grid.classList.add("grid-cols-2", "sm:grid-cols-3", "lg:grid-cols-4");
+                        } else {
+                            grid.classList.add("grid-cols-1", "sm:grid-cols-2", "lg:grid-cols-3");
+                        }
+                    }
+                });
+            });
+        })();
+    </script>
+</body>
+</html>

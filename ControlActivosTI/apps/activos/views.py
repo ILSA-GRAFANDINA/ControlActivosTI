@@ -6,14 +6,14 @@ from django.contrib.auth.mixins import LoginRequiredMixin, PermissionRequiredMix
 from django.db import transaction
 from django.db.models import Case, Count, F, IntegerField, Prefetch, Q, Value, When
 from django.forms.models import model_to_dict
-from django.http import HttpResponse, HttpResponseRedirect, JsonResponse, QueryDict
+from django.http import Http404, HttpResponse, HttpResponseRedirect, JsonResponse, QueryDict
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
 from django.utils import timezone
 from django.views import View
 from django.views.generic import CreateView, DetailView, ListView, TemplateView
 
-from apps.accounts.scope import ReadOnlyGlobalGuardMixin, filter_by_pais
+from apps.accounts.scope import ReadOnlyGlobalGuardMixin, filter_by_pais, get_user_pais
 from apps.agente.models import EquipoAgente
 from apps.agente.services import (
     calcular_diferencias_hardware,
@@ -38,6 +38,12 @@ from apps.proveedores.models import Proveedor
 from .attribute_services import configuraciones_para_tipo, guardar_valores_atributos
 from .forms import ActivoAdminForm, FotoActivoCreateFormSet
 from .models import Activo, EventoActivo, FotoActivo, ValorAtributoActivo
+from .qr_services import (
+    build_activo_qr_url,
+    generar_qr_png,
+    generar_qr_svg,
+    nombre_archivo_qr,
+)
 from .services import build_activos_export_workbook
 
 
@@ -524,6 +530,9 @@ class ActivoListView(LoginRequiredMixin, ActivoFilterMixin, ListView):
         context.update(self.get_filter_context())
         context["total_activos_filtrados"] = len(context.get("activos", []))
         context["exportar_url"] = f"{reverse('activos:exportar')}{self.get_export_querystring()}"
+        context["etiquetas_qr_url"] = (
+            f"{reverse('activos:qr-etiquetas-masivo')}{self.get_export_querystring()}"
+        )
         context["tab_tipo_activa"] = self.active_tab_type_id
         context["agrupar_por_estado"] = self.agrupar_por_estado
         context["hay_filtros_para_exportar"] = bool(
@@ -1150,6 +1159,33 @@ class ActivoDetailView(LoginRequiredMixin, DetailView):
     template_name = "activos/detalle.html"
     context_object_name = "activo"
 
+    def get(self, request, *args, **kwargs):
+        try:
+            self.object = self.get_object()
+        except Http404:
+            otro_activo = (
+                Activo.objects.select_related("empresa__pais")
+                .filter(pk=self.kwargs.get("pk"))
+                .first()
+            )
+            if otro_activo and otro_activo.empresa_id and otro_activo.empresa.pais_id:
+                pais_activo = otro_activo.empresa.pais
+                pais_usuario = get_user_pais(request.user)
+                if pais_usuario is not None and pais_activo.pk != pais_usuario.pk:
+                    return render(
+                        request,
+                        "activos/otro_pais.html",
+                        {
+                            "activo_codigo": otro_activo.codigo,
+                            "pais_activo": pais_activo,
+                            "pais_usuario": pais_usuario,
+                        },
+                        status=404,
+                    )
+            raise
+        context = self.get_context_data(object=self.object)
+        return self.render_to_response(context)
+
     def get_queryset(self):
         return filter_by_pais(
             Activo.objects.select_related(
@@ -1232,6 +1268,12 @@ class ActivoDetailView(LoginRequiredMixin, DetailView):
         context["diferencias_agente"] = (
             calcular_diferencias_hardware(equipo_agente, activo) if equipo_agente else []
         )
+        context["qr_url_destino"] = build_activo_qr_url(activo, self.request)
+        context["qr_svg_url"] = reverse("activos:qr-imagen", args=[activo.pk])
+        context["qr_png_download_url"] = (
+            f"{reverse('activos:qr-imagen', args=[activo.pk])}?formato=png&descargar=1"
+        )
+        context["qr_etiqueta_url"] = reverse("activos:qr-etiqueta", args=[activo.pk])
         return context
 
 
@@ -1348,3 +1390,127 @@ class ActivoVigenciaView(
             ),
         )
         return redirect("activos:detalle", pk=activo.pk)
+
+
+class ActivoQrImageView(LoginRequiredMixin, View):
+    """Entrega la imagen QR (SVG por defecto o PNG) del enlace al detalle de un activo."""
+
+    def get(self, request, pk, *args, **kwargs):
+        activo = get_object_or_404(
+            filter_by_pais(Activo.objects.all(), request.user, "empresa__pais"),
+            pk=pk,
+        )
+        qr_url = build_activo_qr_url(activo, request)
+        formato = (request.GET.get("formato") or "svg").strip().lower()
+        descargar = request.GET.get("descargar") == "1"
+
+        if formato == "png":
+            contenido = generar_qr_png(qr_url)
+            content_type = "image/png"
+            ext = "png"
+        else:
+            contenido = generar_qr_svg(qr_url)
+            content_type = "image/svg+xml"
+            ext = "svg"
+
+        response = HttpResponse(contenido, content_type=content_type)
+        response["X-Content-Type-Options"] = "nosniff"
+        response["Cache-Control"] = "private, max-age=3600"
+        if descargar:
+            filename = nombre_archivo_qr(activo, ext)
+            response["Content-Disposition"] = f'attachment; filename="{filename}"'
+        return response
+
+
+class ActivoQrEtiquetaView(LoginRequiredMixin, TemplateView):
+    """Vista imprimible de etiqueta QR individual para un activo."""
+
+    template_name = "activos/qr_etiquetas.html"
+
+    def get_context_data(self, **kwargs):
+        context = super().get_context_data(**kwargs)
+        activo = get_object_or_404(
+            filter_by_pais(
+                Activo.objects.select_related("tipo_activo", "empresa", "ubicacion_fisica"),
+                self.request.user,
+                "empresa__pais",
+            ),
+            pk=self.kwargs["pk"],
+        )
+        tamano = (self.request.GET.get("tamano") or "estandar").strip().lower()
+        if tamano not in {"compacta", "estandar"}:
+            tamano = "estandar"
+        context.update(
+            {
+                "es_individual": True,
+                "titulo_pagina": f"Etiqueta QR - {activo.codigo}",
+                "volver_url": reverse("activos:detalle", args=[activo.pk]),
+                "volver_texto": f"Volver a {activo.codigo}",
+                "tamano": tamano,
+                "total_encontrados": 1,
+                "limite_aplicado": False,
+                "etiquetas": [
+                    {
+                        "activo": activo,
+                        "qr_url": build_activo_qr_url(activo, self.request),
+                        "qr_svg_url": reverse("activos:qr-imagen", args=[activo.pk]),
+                        "qr_png_download_url": (
+                            f"{reverse('activos:qr-imagen', args=[activo.pk])}"
+                            "?formato=png&descargar=1"
+                        ),
+                    }
+                ],
+            }
+        )
+        return context
+
+
+class ActivoQrEtiquetasMasivoView(LoginRequiredMixin, ActivoFilterMixin, TemplateView):
+    """Hoja imprimible con etiquetas QR para los activos filtrados del listado."""
+
+    template_name = "activos/qr_etiquetas.html"
+    persist_filter_state = False
+    MAX_ETIQUETAS = 200
+
+    def get_context_data(self, **kwargs):
+        context = super().get_context_data(**kwargs)
+        queryset = self.get_filtered_queryset()
+        self.tab_type_summary = self.get_tab_summary(queryset)
+        self.available_tab_type_ids = {
+            str(item["tipo_activo_id"]) for item in self.tab_type_summary
+        }
+        self.active_tab_type_id = self.get_active_tab_type_id()
+        if self.active_tab_type_id:
+            queryset = queryset.filter(tipo_activo_id=int(self.active_tab_type_id))
+
+        total_encontrados = queryset.count()
+        activos = list(queryset[: self.MAX_ETIQUETAS])
+        tamano = (self.request.GET.get("tamano") or "estandar").strip().lower()
+        if tamano not in {"compacta", "estandar"}:
+            tamano = "estandar"
+
+        context.update(
+            {
+                "es_individual": False,
+                "titulo_pagina": "Etiquetas QR de activos",
+                "volver_url": reverse("activos:lista"),
+                "volver_texto": "Volver a activos",
+                "tamano": tamano,
+                "total_encontrados": total_encontrados,
+                "limite_aplicado": total_encontrados > self.MAX_ETIQUETAS,
+                "max_etiquetas": self.MAX_ETIQUETAS,
+                "etiquetas": [
+                    {
+                        "activo": activo,
+                        "qr_url": build_activo_qr_url(activo, self.request),
+                        "qr_svg_url": reverse("activos:qr-imagen", args=[activo.pk]),
+                        "qr_png_download_url": (
+                            f"{reverse('activos:qr-imagen', args=[activo.pk])}"
+                            "?formato=png&descargar=1"
+                        ),
+                    }
+                    for activo in activos
+                ],
+            }
+        )
+        return context
