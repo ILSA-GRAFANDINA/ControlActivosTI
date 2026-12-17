@@ -105,6 +105,7 @@ urlpatterns = [
     path("depreciacion/", include("apps.depreciacion.urls")),
     path("actas/", include("apps.actas.urls")),
     path("agente/", include("apps.agente.urls")),
+    path("importacion/", include("apps.importacion.urls")),
     path("api/agente/", GlpiAgentEndpointView.as_view(), name="glpi-agent-endpoint"),
     path("media/<path:path>", ProtectedImageView.as_view(), name="protected-image"),
 ]

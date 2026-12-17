@@ -53,6 +53,7 @@ INSTALLED_APPS = [
     "apps.notificaciones",
     "apps.depreciacion",
     "apps.agente",
+    "apps.importacion",
 ]
 MIDDLEWARE = [
     "django.middleware.security.SecurityMiddleware",
