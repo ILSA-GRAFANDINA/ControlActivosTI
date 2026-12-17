@@ -1,0 +1,289 @@
+{% extends "base.html" %}
+
+{% block title %}Importación masiva | ControlActivosTI{% endblock %}
+{% block page_title %}Importación masiva por Excel{% endblock %}
+
+{% block content %}
+<div class="space-y-6">
+    <!-- Encabezado y contexto de país -->
+    <section class="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
+        <div class="flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
+            <div>
+                <p class="text-xs font-semibold uppercase tracking-[0.2em] text-cyan-700">Carga inicial y migración</p>
+                <h3 class="mt-1 text-xl font-semibold text-slate-900">Asistente de importación en 3 pasos</h3>
+                <p class="mt-1 text-sm text-slate-500">
+                    Descarga la plantilla oficial del país, analiza el archivo en modo previsualización (Dry-Run) y confirma el guardado atómico.
+                </p>
+            </div>
+
+            {% if pais_destino %}
+                {% if es_admin_global %}
+                <form method="get" action="" class="flex flex-wrap items-center gap-3 rounded-xl border border-slate-200 bg-slate-50 px-4 py-3">
+                    <label for="pais-selector" class="text-xs font-semibold uppercase tracking-wider text-slate-500">
+                        País destino
+                    </label>
+                    <select
+                        id="pais-selector"
+                        name="pais"
+                        onchange="this.form.submit()"
+                        class="rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-sm font-medium text-slate-800 focus:border-cyan-500 focus:outline-none"
+                    >
+                        {% for p in paises_disponibles %}
+                        <option value="{{ p.pk }}" {% if p.pk == pais_destino.pk %}selected{% endif %}>
+                            {{ p.nombre }} ({{ p.codigo }} · {{ p.moneda_simbolo }})
+                        </option>
+                        {% endfor %}
+                    </select>
+                </form>
+                {% else %}
+                <div class="inline-flex items-center gap-3 rounded-xl border border-cyan-200 bg-cyan-50 px-4 py-3 text-sm text-cyan-900">
+                    <span class="inline-flex h-8 w-8 items-center justify-center rounded-lg bg-cyan-600 text-xs font-bold text-white">
+                        {{ pais_destino.codigo }}
+                    </span>
+                    <div>
+                        <p class="text-xs font-semibold uppercase tracking-wider text-cyan-700">País asignado automáticamente</p>
+                        <p class="font-semibold">{{ pais_destino.nombre }} · {{ pais_destino.moneda_simbolo }} ({{ pais_destino.moneda_codigo }}) · {{ doc_label }} {{ pais_destino.longitud_documento_persona }} dígitos</p>
+                    </div>
+                </div>
+                {% endif %}
+            {% endif %}
+        </div>
+
+        <!-- Pestañas ordenadas -->
+        <div class="mt-6 flex flex-wrap gap-2 border-t border-slate-200 pt-5" role="tablist" aria-label="Tipos de importación">
+            {% for tab in tabs %}
+                {% if tab.allowed %}
+                <a
+                    href="{{ tab.url }}"
+                    role="tab"
+                    aria-selected="{% if tab.active %}true{% else %}false{% endif %}"
+                    class="inline-flex items-center gap-2 rounded-xl px-4 py-2.5 text-sm font-semibold transition {% if tab.active %}bg-slate-900 text-white shadow-sm{% else %}border border-slate-200 bg-slate-50 text-slate-700 hover:bg-slate-100{% endif %}"
+                >
+                    <span class="inline-flex h-5 w-5 items-center justify-center rounded-full text-xs {% if tab.active %}bg-cyan-500 text-slate-950{% else %}bg-slate-200 text-slate-600{% endif %}">
+                        {{ tab.orden }}
+                    </span>
+                    <span>{{ tab.title }}</span>
+                </a>
+                {% endif %}
+            {% endfor %}
+        </div>
+    </section>
+
+    <!-- Pasos 1 y 2 -->
+    <div class="grid gap-6 lg:grid-cols-2">
+        <!-- Paso 1: Descargar plantilla -->
+        <section class="flex flex-col justify-between rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
+            <div>
+                <div class="flex items-center gap-3">
+                    <span class="inline-flex h-8 w-8 items-center justify-center rounded-full bg-cyan-100 text-sm font-bold text-cyan-800">1</span>
+                    <div>
+                        <h4 class="text-base font-semibold text-slate-900">Descargar plantilla oficial (.xlsx)</h4>
+                        <p class="text-xs text-slate-500">{{ spec.description }}</p>
+                    </div>
+                </div>
+
+                {% if pais_destino %}
+                <ul class="mt-4 space-y-2 text-sm text-slate-600">
+                    <li class="flex items-start gap-2">
+                        <span class="mt-1 h-1.5 w-1.5 shrink-0 rounded-full bg-cyan-600"></span>
+                        <span>Incluye listas desplegables precargadas solo con catálogos activos de <strong>{{ pais_destino.nombre }}</strong>.</span>
+                    </li>
+                    <li class="flex items-start gap-2">
+                        <span class="mt-1 h-1.5 w-1.5 shrink-0 rounded-full bg-cyan-600"></span>
+                        <span>Las columnas de documentos, series y códigos ya vienen en formato <strong>Texto</strong> para no perder ceros a la izquierda.</span>
+                    </li>
+                    <li class="flex items-start gap-2">
+                        <span class="mt-1 h-1.5 w-1.5 shrink-0 rounded-full bg-cyan-600"></span>
+                        <span>Contiene una pestaña <strong>Instrucciones</strong> con ejemplos y reglas de cada columna.</span>
+                    </li>
+                </ul>
+                {% endif %}
+
+                <!-- Referencia rápida de columnas -->
+                <div class="mt-4 rounded-xl border border-slate-200 bg-slate-50 p-3.5">
+                    <p class="text-xs font-semibold uppercase tracking-wider text-slate-500">Columnas de {{ spec.title }}</p>
+                    <div class="mt-2 flex flex-wrap gap-1.5">
+                        {% for col in spec.columns %}
+                        <span class="inline-flex items-center rounded-lg px-2 py-0.5 text-xs font-medium {% if col.required %}bg-cyan-100 text-cyan-900{% else %}bg-slate-200/80 text-slate-700{% endif %}">
+                            {{ col.header }}
+                        </span>
+                        {% endfor %}
+                    </div>
+                </div>
+            </div>
+
+            <div class="mt-5 pt-4 border-t border-slate-100">
+                {% if pais_destino %}
+                <a
+                    href="{{ plantilla_url }}"
+                    class="inline-flex items-center gap-2 rounded-xl bg-cyan-600 px-4 py-2.5 text-sm font-semibold text-white shadow-sm transition hover:bg-cyan-700"
+                >
+                    <svg xmlns="http://www.w3.org/2000/svg" class="h-4 w-4" viewBox="0 0 20 20" fill="currentColor">
+                        <path d="M10.75 2.75a.75.75 0 0 0-1.5 0v8.614L6.295 8.235a.75.75 0 1 0-1.09 1.03l4.25 4.5a.75.75 0 0 0 1.09 0l4.25-4.5a.75.75 0 0 0-1.09-1.03l-2.955 3.129V2.75Z" />
+                        <path d="M3.5 12.75a.75.75 0 0 0-1.5 0v2.5A2.75 2.75 0 0 0 4.75 18h10.5A2.75 2.75 0 0 0 18 15.25v-2.5a.75.75 0 0 0-1.5 0v2.5c0 .69-.56 1.25-1.25 1.25H4.75c-.69 0-1.25-.56-1.25-1.25v-2.5Z" />
+                    </svg>
+                    <span>Descargar plantilla {{ spec.title }} ({{ pais_destino.codigo }})</span>
+                </a>
+                {% endif %}
+            </div>
+        </section>
+
+        <!-- Paso 2: Subir y previsualizar -->
+        <section class="flex flex-col justify-between rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
+            <div>
+                <div class="flex items-center gap-3">
+                    <span class="inline-flex h-8 w-8 items-center justify-center rounded-full bg-cyan-100 text-sm font-bold text-cyan-800">2</span>
+                    <div>
+                        <h4 class="text-base font-semibold text-slate-900">Subir archivo y previsualizar (Dry-Run)</h4>
+                        <p class="text-xs text-slate-500">El archivo se valida por completo sin guardar nada todavía en la base de datos.</p>
+                    </div>
+                </div>
+
+                {% if upload_error %}
+                <div class="mt-4 rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-800" role="alert">
+                    <p class="font-semibold">No se pudo procesar el archivo</p>
+                    <p class="mt-0.5">{{ upload_error }}</p>
+                </div>
+                {% endif %}
+
+                <form method="post" action="{{ panel_url }}" enctype="multipart/form-data" class="mt-5 space-y-4">
+                    {% csrf_token %}
+                    {% if es_admin_global and pais_destino %}
+                    <input type="hidden" name="pais_id" value="{{ pais_destino.pk }}">
+                    {% endif %}
+
+                    <div>
+                        <label for="archivo-excel" class="block text-sm font-medium text-slate-700">
+                            Archivo Excel (.xlsx · máximo 5 MB · hasta 1000 filas)
+                        </label>
+                        <input
+                            id="archivo-excel"
+                            type="file"
+                            name="archivo"
+                            accept=".xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+                            required
+                            class="mt-2 block w-full cursor-pointer rounded-xl border border-dashed border-slate-300 bg-slate-50 px-4 py-4 text-sm text-slate-700 file:mr-4 file:rounded-lg file:border-0 file:bg-slate-900 file:px-3.5 file:py-2 file:text-xs file:font-semibold file:text-white hover:border-cyan-500"
+                        >
+                    </div>
+
+                    <div class="pt-2">
+                        <button
+                            type="submit"
+                            class="inline-flex items-center gap-2 rounded-xl bg-slate-900 px-5 py-2.5 text-sm font-semibold text-white shadow-sm transition hover:bg-slate-800"
+                        >
+                            <svg xmlns="http://www.w3.org/2000/svg" class="h-4 w-4" viewBox="0 0 20 20" fill="currentColor">
+                                <path fill-rule="evenodd" d="M9 3.5a5.5 5.5 0 1 0 0 11 5.5 5.5 0 0 0 0-11ZM2 9a7 7 0 1 1 12.452 4.391l3.328 3.329a.75.75 0 1 1-1.06 1.06l-3.329-3.328A7 7 0 0 1 2 9Z" clip-rule="evenodd" />
+                            </svg>
+                            <span>Analizar archivo (Previsualizar)</span>
+                        </button>
+                    </div>
+                </form>
+            </div>
+        </section>
+    </div>
+
+    <!-- Paso 3: Resultado del Dry-Run y Confirmación -->
+    {% if preview %}
+    <section class="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm" id="resultados">
+        <div class="flex flex-col gap-4 border-b border-slate-200 pb-5 lg:flex-row lg:items-center lg:justify-between">
+            <div class="flex items-center gap-3">
+                <span class="inline-flex h-8 w-8 items-center justify-center rounded-full {% if preview.puede_confirmar %}bg-emerald-100 text-emerald-800{% else %}bg-rose-100 text-rose-800{% endif %} text-sm font-bold">3</span>
+                <div>
+                    <h4 class="text-base font-semibold text-slate-900">
+                        Resultado de previsualización — {{ preview.archivo }}
+                    </h4>
+                    <p class="text-xs text-slate-500">
+                        País aplicado: <strong>{{ preview.pais_nombre }} ({{ preview.pais_codigo }})</strong> · Ningún registro ha sido guardado todavía.
+                    </p>
+                </div>
+            </div>
+
+            {% if preview.puede_confirmar %}
+            <form method="post" action="{{ confirmar_url }}" class="flex items-center gap-3">
+                {% csrf_token %}
+                <input type="hidden" name="confirm_token" value="{{ confirm_token }}">
+                {% if es_admin_global and pais_destino %}
+                <input type="hidden" name="pais_id" value="{{ pais_destino.pk }}">
+                {% endif %}
+                <button
+                    type="submit"
+                    class="inline-flex items-center gap-2 rounded-xl bg-emerald-600 px-5 py-2.5 text-sm font-semibold text-white shadow-sm transition hover:bg-emerald-700"
+                >
+                    <svg xmlns="http://www.w3.org/2000/svg" class="h-4 w-4" viewBox="0 0 20 20" fill="currentColor">
+                        <path fill-rule="evenodd" d="M16.704 4.153a.75.75 0 0 1 .143 1.052l-8 10.5a.75.75 0 0 1-1.127.075l-4.5-4.5a.75.75 0 0 1 1.06-1.06l3.894 3.893 7.48-9.817a.75.75 0 0 1 1.05-.143Z" clip-rule="evenodd" />
+                    </svg>
+                    <span>Confirmar importación ({{ preview.total_validas }} registro{{ preview.total_validas|pluralize }})</span>
+                </button>
+            </form>
+            {% endif %}
+        </div>
+
+        <!-- KPIs de validación -->
+        <div class="mt-5 grid gap-4 sm:grid-cols-3">
+            <div class="rounded-xl border border-slate-200 bg-slate-50 p-4">
+                <p class="text-xs font-semibold uppercase tracking-wider text-slate-500">Filas analizadas</p>
+                <p class="mt-1 text-2xl font-bold text-slate-900">{{ preview.total_filas }}</p>
+            </div>
+            <div class="rounded-xl border border-emerald-200 bg-emerald-50 p-4">
+                <p class="text-xs font-semibold uppercase tracking-wider text-emerald-700">Filas válidas</p>
+                <p class="mt-1 text-2xl font-bold text-emerald-800">{{ preview.total_validas }}</p>
+            </div>
+            <div class="rounded-xl border {% if preview.total_errores > 0 %}border-rose-200 bg-rose-50{% else %}border-slate-200 bg-slate-50{% endif %} p-4">
+                <p class="text-xs font-semibold uppercase tracking-wider {% if preview.total_errores > 0 %}text-rose-700{% else %}text-slate-500{% endif %}">Filas con error</p>
+                <p class="mt-1 text-2xl font-bold {% if preview.total_errores > 0 %}text-rose-800{% else %}text-slate-900{% endif %}">{{ preview.total_errores }}</p>
+            </div>
+        </div>
+
+        {% if preview.total_errores > 0 %}
+        <div class="mt-4 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900">
+            <strong>Importación bloqueada por errores:</strong> corrige las filas marcadas en tu Excel y vuelve a subir el archivo. No se guardó ningún registro para garantizar integridad.
+        </div>
+        {% endif %}
+
+        <!-- Tabla detalle fila por fila -->
+        <div class="mt-5 overflow-x-auto rounded-xl border border-slate-200">
+            <table class="min-w-full divide-y divide-slate-200 text-sm">
+                <thead class="bg-slate-50 text-left text-xs font-semibold uppercase tracking-wider text-slate-500">
+                    <tr>
+                        <th class="px-4 py-3 w-20">Fila</th>
+                        <th class="px-4 py-3 w-28">Estado</th>
+                        <th class="px-4 py-3">Resumen del registro</th>
+                        <th class="px-4 py-3">Observaciones / Errores</th>
+                    </tr>
+                </thead>
+                <tbody class="divide-y divide-slate-200 bg-white">
+                    {% for item in preview.filas_preview %}
+                    <tr class="{% if not item.valida %}bg-rose-50/50{% endif %}">
+                        <td class="px-4 py-3 font-mono text-xs font-semibold text-slate-600">Fila {{ item.fila }}</td>
+                        <td class="px-4 py-3">
+                            {% if item.valida %}
+                            <span class="inline-flex items-center rounded-full bg-emerald-100 px-2.5 py-0.5 text-xs font-semibold text-emerald-800">
+                                Válida
+                            </span>
+                            {% else %}
+                            <span class="inline-flex items-center rounded-full bg-rose-100 px-2.5 py-0.5 text-xs font-semibold text-rose-800">
+                                Error
+                            </span>
+                            {% endif %}
+                        </td>
+                        <td class="px-4 py-3 font-medium text-slate-800">{{ item.resumen }}</td>
+                        <td class="px-4 py-3">
+                            {% if item.valida %}
+                            <span class="text-xs text-emerald-700">Lista para importar</span>
+                            {% else %}
+                            <ul class="list-disc space-y-1 pl-4 text-xs text-rose-700">
+                                {% for err in item.errores %}
+                                <li>Fila {{ item.fila }}: {{ err }}</li>
+                                {% endfor %}
+                            </ul>
+                            {% endif %}
+                        </td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+    </section>
+    {% endif %}
+</div>
+{% endblock %}
