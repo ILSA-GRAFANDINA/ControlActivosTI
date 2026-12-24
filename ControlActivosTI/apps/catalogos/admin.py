@@ -153,9 +153,15 @@ class CargoAdmin(admin.ModelAdmin):
 class EmpresaAdmin(PaisScopeAdminMixin, admin.ModelAdmin):
     pais_lookup = "pais"
     pais_field_name = "pais"
-    list_display = ("nombre", "pais", "activo", "created_at")
-    search_fields = ("nombre",)
-    list_filter = ("pais", "activo")
+    list_display = ("nombre", "razon_social", "ruc", "pais", "modo_acta_entrega", "activo", "created_at")
+    search_fields = ("nombre", "razon_social", "ruc", "representante_legal")
+    list_filter = ("pais", "modo_acta_entrega", "activo")
+
+    def get_readonly_fields(self, request, obj=None):
+        readonly = list(super().get_readonly_fields(request, obj))
+        if self._get_scoped_pais(request) is not None and "modo_acta_entrega" not in readonly:
+            readonly.append("modo_acta_entrega")
+        return readonly
 
 
 @admin.register(DepartamentoEmpresa)
@@ -543,6 +549,7 @@ class PaisAdmin(admin.ModelAdmin):
         "longitud_documento_persona",
         "longitud_ruc",
         "vida_util_meses",
+        "modo_acta_entrega",
         "activo",
     )
     list_filter = ("activo",)

@@ -33,6 +33,7 @@ class ColaboradorForm(forms.ModelForm):
             "centro_costo",
             "estado",
             "fecha_ingreso",
+            "direccion_domicilio",
             "observaciones",
         ]
         widgets = {
@@ -90,6 +91,7 @@ class ColaboradorForm(forms.ModelForm):
             "centro_costo": "Centro de costo",
             "estado": "Estado",
             "fecha_ingreso": "Fecha de ingreso",
+            "direccion_domicilio": "Dirección domiciliaria",
             "observaciones": "Observaciones",
         }
 

@@ -72,6 +72,7 @@ IMPORT_TABS = (
             ColumnSpec("centro_costo", "Centro de costo (Código)", required=False, text_format=True, width=24, dropdown_key="centros_costo", help_text="Opcional. Código exacto del CECO de la empresa."),
             ColumnSpec("estado", "Estado", required=False, width=16, dropdown_key="estados_colaborador", help_text="ACTIVO (por defecto), INACTIVO o DESVINCULADO.", example="ACTIVO"),
             ColumnSpec("fecha_ingreso", "Fecha de ingreso *", required=True, width=18, help_text="Formato YYYY-MM-DD o fecha de Excel.", example="2026-01-15"),
+            ColumnSpec("direccion_domicilio", "Dirección domiciliaria", required=False, width=32, help_text="Opcional. Domicilio del colaborador para convenios de entrega.", example="Av. Primavera 123, Surco"),
             ColumnSpec("observaciones", "Observaciones", required=False, width=30, help_text="Notas opcionales."),
         ),
     },
@@ -470,6 +471,7 @@ def _validate_colaborador_row(raw: dict, pais: Pais, lookups: dict, seen_cedulas
     ubicacion_txt = _cell_to_str(raw.get("ubicacion"))
     ceco_txt = _cell_to_str(raw.get("centro_costo")).upper()
     estado_txt = _cell_to_str(raw.get("estado")).upper() or Colaborador.EstadoColaborador.ACTIVO
+    direccion_domicilio = _cell_to_str(raw.get("direccion_domicilio"))
     observaciones = _cell_to_str(raw.get("observaciones"))
 
     if not nombres:
@@ -564,6 +566,7 @@ def _validate_colaborador_row(raw: dict, pais: Pais, lookups: dict, seen_cedulas
             centro_costo=ceco,
             estado=estado_txt,
             fecha_ingreso=fecha_ingreso,
+            direccion_domicilio=direccion_domicilio[:255],
             observaciones=observaciones,
         )
         try:
@@ -587,6 +590,7 @@ def _validate_colaborador_row(raw: dict, pais: Pais, lookups: dict, seen_cedulas
             "centro_costo_id": ceco.pk if ceco else None,
             "estado": estado_txt,
             "fecha_ingreso": fecha_ingreso.isoformat(),
+            "direccion_domicilio": direccion_domicilio[:255],
             "observaciones": observaciones,
         }
 
@@ -915,6 +919,7 @@ def confirmar_importacion(slug: str, registros_validos: list[dict], *, pais: Pai
                         centro_costo_id=data["centro_costo_id"],
                         estado=data["estado"],
                         fecha_ingreso=date.fromisoformat(data["fecha_ingreso"]),
+                        direccion_domicilio=data.get("direccion_domicilio", ""),
                         observaciones=data["observaciones"],
                     )
                     obj.full_clean()

@@ -16,6 +16,12 @@ ceco_codigo_validator = RegexValidator(
 )
 
 
+class ModoActaEntrega(models.TextChoices):
+    HEREDAR = "HEREDAR", "Heredar configuración superior"
+    EXCEL = "EXCEL", "Excel clásico"
+    CONVENIO_PDF = "CONVENIO_PDF", "Convenio Word (.docx → .pdf)"
+
+
 class Pais(models.Model):
     codigo = models.CharField(max_length=10, unique=True)
     nombre = models.CharField(max_length=100, unique=True)
@@ -24,6 +30,13 @@ class Pais(models.Model):
     longitud_documento_persona = models.PositiveSmallIntegerField(default=10)
     longitud_ruc = models.PositiveSmallIntegerField(default=13)
     vida_util_meses = models.PositiveIntegerField(default=36)
+    modo_acta_entrega = models.CharField(
+        "Formato acta de entrega",
+        max_length=20,
+        choices=ModoActaEntrega.choices,
+        default=ModoActaEntrega.HEREDAR,
+        help_text="Define si este país usa Excel clásico, Convenio PDF o hereda la configuración global.",
+    )
     activo = models.BooleanField(default=True)
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
@@ -91,6 +104,61 @@ class Empresa(models.Model):
         blank=True,
     )
     nombre = models.CharField(max_length=100)
+    razon_social = models.CharField(
+        "Razón social",
+        max_length=180,
+        blank=True,
+        help_text="Nombre legal completo para convenios y actas. Si se deja vacío se usa el nombre.",
+    )
+    ruc = models.CharField(
+        "RUC / Identificación tributaria",
+        max_length=20,
+        blank=True,
+    )
+    direccion = models.CharField("Dirección", max_length=255, blank=True)
+    ciudad = models.CharField("Ciudad", max_length=100, blank=True)
+    telefono = models.CharField("Teléfono", max_length=40, blank=True)
+    representante_legal = models.CharField(
+        "Representante legal / Empleador",
+        max_length=150,
+        blank=True,
+    )
+    cargo_representante = models.CharField(
+        "Cargo del representante",
+        max_length=120,
+        blank=True,
+    )
+    documento_representante = models.CharField(
+        "Cédula / DNI representante",
+        max_length=30,
+        blank=True,
+    )
+    partida_electronica = models.CharField(
+        "Partida Electrónica N°",
+        max_length=60,
+        blank=True,
+        help_text="Opcional (ej. convenios Perú: número de Partida Electrónica donde constan poderes).",
+    )
+    oficina_registral = models.CharField(
+        "Registro Público / Oficina Registral",
+        max_length=150,
+        blank=True,
+        help_text="Opcional (ej. Registro de Personas Jurídicas de Lima).",
+    )
+    logo = models.ImageField(
+        "Logo corporativo",
+        upload_to="empresas/logos/",
+        blank=True,
+        null=True,
+        help_text="Imagen PNG o JPG (máx. 2 MB) para el encabezado de convenios.",
+    )
+    modo_acta_entrega = models.CharField(
+        "Formato acta de entrega",
+        max_length=20,
+        choices=ModoActaEntrega.choices,
+        default=ModoActaEntrega.HEREDAR,
+        help_text="Sobrescribe el formato del país/global para esta empresa (solo Admin Global).",
+    )
     descripcion = models.TextField(blank=True)
     activo = models.BooleanField(default=True)
     created_at = models.DateTimeField(auto_now_add=True)
@@ -106,6 +174,28 @@ class Empresa(models.Model):
                 name="unique_empresa_por_pais",
             )
         ]
+
+    @property
+    def razon_social_visible(self):
+        return (self.razon_social or "").strip() or self.nombre
+
+    def clean(self):
+        super().clean()
+        self.ruc = (self.ruc or "").strip()
+        if self.ruc and self.pais_id:
+            longitud = self.pais.longitud_ruc
+            if not re.fullmatch(rf"\d{{{longitud}}}", self.ruc):
+                raise ValidationError(
+                    {
+                        "ruc": (
+                            f"El RUC de {self.pais.nombre} debe tener exactamente {longitud} dígitos."
+                        )
+                    }
+                )
+        if self.logo:
+            size = getattr(self.logo, "size", 0) or 0
+            if size > 2 * 1024 * 1024:
+                raise ValidationError({"logo": "El logo no puede superar los 2 MB."})
 
     def __str__(self):
         return self.nombre

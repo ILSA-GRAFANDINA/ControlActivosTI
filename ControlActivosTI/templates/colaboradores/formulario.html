@@ -95,6 +95,11 @@
             {{ form.fecha_ingreso }}
             {% if form.fecha_ingreso.errors %}<p class="mt-2 text-sm text-red-600">{{ form.fecha_ingreso.errors|join:", " }}</p>{% endif %}
         </div>
+        <div>
+            <label class="mb-2 block text-sm font-semibold text-slate-700" for="{{ form.direccion_domicilio.id_for_label }}">Dirección domiciliaria (para convenios)</label>
+            {{ form.direccion_domicilio }}
+            {% if form.direccion_domicilio.errors %}<p class="mt-2 text-sm text-red-600">{{ form.direccion_domicilio.errors|join:", " }}</p>{% endif %}
+        </div>
     </div>
 
     <div>

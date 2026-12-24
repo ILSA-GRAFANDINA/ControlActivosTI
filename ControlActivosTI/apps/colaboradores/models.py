@@ -64,6 +64,12 @@ class Colaborador(models.Model):
         default=EstadoColaborador.ACTIVO,
     )
     fecha_ingreso = models.DateField()
+    direccion_domicilio = models.CharField(
+        "Dirección domiciliaria",
+        max_length=255,
+        blank=True,
+        help_text="Opcional. Domicilio personal del colaborador para convenios de entrega.",
+    )
     observaciones = models.TextField(blank=True)
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
