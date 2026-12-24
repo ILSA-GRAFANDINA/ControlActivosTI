@@ -1,0 +1,305 @@
+{% extends "admin2/base.html" %}
+
+{% block admin2_page_actions %}
+<div class="admin2-actionrow">
+    <a href="{% url 'admin2-convenio-plantilla-base' %}" class="admin2-button is-secondary">
+        Descargar plantilla base (.docx)
+    </a>
+    <a href="{% url 'admin2-catalogo-lista' 'empresas' %}" class="admin2-button is-primary">
+        Editar empresas y logos
+    </a>
+</div>
+{% endblock %}
+
+{% block admin2_content %}
+<!-- Hero / Estado del conversor PDF -->
+<section class="admin2-panel admin2-panel--hero">
+    <div class="admin2-hero admin2-hero--module">
+        <div>
+            <p class="admin2-hero__label">Exclusivo Administrador Global</p>
+            <h2>Formato de Convenios de Entrega</h2>
+            <p class="admin2-hero__copy">
+                Activa el nuevo modelo de <strong>Convenio Word (.docx → .pdf)</strong> de forma global, por país o por empresa,
+                sube tus formatos legales editables y prueba el resultado con el logo y los datos reales de cada empresa.
+                Las actas de devolución/recepción conservan su flujo actual.
+            </p>
+        </div>
+
+        <div class="admin2-module-stats">
+            <article class="admin2-module-stats__card">
+                <span>Modo global por defecto</span>
+                <strong>{% if config_actas.usar_convenio_entrega_pdf %}Convenio PDF{% else %}Excel clásico{% endif %}</strong>
+            </article>
+            <article class="admin2-module-stats__card">
+                <span>Conversor PDF</span>
+                <strong>{% if backend_pdf.disponible %}{{ backend_pdf.backend|upper }} activo{% else %}No disponible{% endif %}</strong>
+            </article>
+        </div>
+    </div>
+</section>
+
+{% if not backend_pdf.disponible %}
+<section class="admin2-panel" style="border-color: #f59e0b; background: #fffbeb;">
+    <p style="margin: 0; color: #92400e; font-size: 0.92rem;">
+        <strong>Aviso del conversor PDF:</strong> {{ backend_pdf.detalle }}
+    </p>
+</section>
+{% endif %}
+
+<!-- Bloque 1: Check global + Overrides por País y Empresa -->
+<section class="admin2-panel">
+    <div class="admin2-sectionhead">
+        <div>
+            <p class="admin2-sectionhead__eyebrow">Paso 1 · Política de generación</p>
+            <h2>Excel clásico vs. Convenio PDF (Global → País → Empresa)</h2>
+        </div>
+    </div>
+
+    <form method="post" class="admin2-form">
+        {% csrf_token %}
+        <input type="hidden" name="accion" value="guardar_modos">
+
+        <div style="padding: 1rem 1.25rem; border: 1px solid #cbd5e1; border-radius: 0.85rem; background: #f8fafc; margin-bottom: 1.25rem;">
+            <label style="display: flex; align-items: center; gap: 0.75rem; cursor: pointer; font-weight: 600; color: #0f172a;">
+                <input
+                    type="checkbox"
+                    name="usar_convenio_entrega_pdf"
+                    class="admin2-checkbox"
+                    {% if config_actas.usar_convenio_entrega_pdf %}checked{% endif %}
+                >
+                <span>Usar nuevo Convenio PDF (.docx → .pdf) como formato por defecto en todo el sistema</span>
+            </label>
+            <p style="margin: 0.4rem 0 0 1.85rem; font-size: 0.85rem; color: #475569;">
+                Si lo dejas desmarcado, el sistema sigue trabajando con el modelo Excel clásico salvo en los países o empresas donde elijas <strong>Convenio Word (.docx → .pdf)</strong> abajo.
+            </p>
+        </div>
+
+        <h3 style="margin: 0 0 0.6rem; font-size: 0.95rem; color: #334155;">Configuración por País</h3>
+        <div class="admin2-tablewrap" style="margin-bottom: 1.5rem;">
+            <table class="admin2-table">
+                <thead>
+                    <tr>
+                        <th>País</th>
+                        <th>Moneda</th>
+                        <th>Formato de entrega</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for pais in paises %}
+                    <tr>
+                        <td><strong>{{ pais.nombre }} ({{ pais.codigo }})</strong></td>
+                        <td>{{ pais.moneda_simbolo }} ({{ pais.moneda_codigo }})</td>
+                        <td>
+                            <select name="pais_modo_{{ pais.pk }}" class="admin2-input" style="max-width: 280px;">
+                                {% for val, label in modos_choices %}
+                                <option value="{{ val }}" {% if pais.modo_acta_entrega == val %}selected{% endif %}>{{ label }}</option>
+                                {% endfor %}
+                            </select>
+                        </td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+
+        <h3 style="margin: 0 0 0.6rem; font-size: 0.95rem; color: #334155;">Configuración por Empresa (Logo y datos del empleador)</h3>
+        <div class="admin2-tablewrap" style="margin-bottom: 1.25rem;">
+            <table class="admin2-table">
+                <thead>
+                    <tr>
+                        <th>Empresa</th>
+                        <th>País</th>
+                        <th>Logo / RUC</th>
+                        <th>Override empresa</th>
+                        <th>Modo efectivo</th>
+                        <th>Plantilla .docx resuelta</th>
+                        <th>Acción</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for item in empresas_rows %}
+                    <tr>
+                        <td>
+                            <strong>{{ item.empresa.nombre }}</strong>
+                            {% if item.empresa.razon_social %}
+                                <br><small style="color: #64748b;">{{ item.empresa.razon_social }}</small>
+                            {% endif %}
+                        </td>
+                        <td>{{ item.empresa.pais.codigo|default:"-" }}</td>
+                        <td>
+                            {% if item.tiene_logo %}
+                                <span style="color: #047857; font-weight: 600;">Logo OK</span>
+                            {% else %}
+                                <span style="color: #b45309;">Sin logo</span>
+                            {% endif %}
+                            · RUC: {{ item.empresa.ruc|default:"-" }}
+                        </td>
+                        <td>
+                            <select name="empresa_modo_{{ item.empresa.pk }}" class="admin2-input" style="max-width: 250px;">
+                                {% for val, label in modos_choices %}
+                                <option value="{{ val }}" {% if item.empresa.modo_acta_entrega == val %}selected{% endif %}>{{ label }}</option>
+                                {% endfor %}
+                            </select>
+                        </td>
+                        <td>
+                            <strong>{{ item.modo_efectivo_label }}</strong>
+                        </td>
+                        <td>
+                            {% if item.plantilla_resuelta %}
+                                {{ item.plantilla_resuelta.nombre }} (v{{ item.plantilla_resuelta.version }})
+                            {% else %}
+                                <span style="color: #b91c1c;">Sin plantilla activa</span>
+                            {% endif %}
+                        </td>
+                        <td>
+                            <a href="{{ item.editar_url }}" class="admin2-chip">Editar datos / logo</a>
+                        </td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+
+        <div class="admin2-actionrow">
+            <button type="submit" class="admin2-button is-primary">Guardar configuración de formatos</button>
+        </div>
+    </form>
+</section>
+
+<!-- Bloque 2: Subir y administrar plantillas .docx -->
+<div class="admin2-content-grid">
+    <section class="admin2-panel">
+        <div class="admin2-sectionhead">
+            <div>
+                <p class="admin2-sectionhead__eyebrow">Paso 2 · Plantillas Word</p>
+                <h2>Subir nueva plantilla de convenio (.docx)</h2>
+            </div>
+        </div>
+
+        <form method="post" enctype="multipart/form-data" class="admin2-form">
+            {% csrf_token %}
+            <input type="hidden" name="accion" value="subir_plantilla">
+
+            {% for field in upload_form %}
+                <div class="admin2-field">
+                    <label for="{{ field.id_for_label }}">{{ field.label }}</label>
+                    {{ field }}
+                    {% if field.help_text %}
+                        <small>{{ field.help_text }}</small>
+                    {% endif %}
+                    {% for error in field.errors %}
+                        <p class="admin2-error">{{ error }}</p>
+                    {% endfor %}
+                </div>
+            {% endfor %}
+
+            <div class="admin2-actionrow">
+                <button type="submit" class="admin2-button is-primary">Subir y validar plantilla .docx</button>
+            </div>
+        </form>
+    </section>
+
+    <section class="admin2-panel">
+        <div class="admin2-sectionhead">
+            <div>
+                <p class="admin2-sectionhead__eyebrow">Plantillas cargadas</p>
+                <h2>Formatos disponibles y prueba PDF</h2>
+            </div>
+        </div>
+
+        {% if plantillas_rows %}
+            <div style="display: flex; flex-direction: column; gap: 1rem;">
+                {% for row in plantillas_rows %}
+                <article style="border: 1px solid #e2e8f0; border-radius: 0.85rem; padding: 1rem; background: #fff;">
+                    <div style="display: flex; justify-content: space-between; align-items: flex-start; gap: 0.75rem; flex-wrap: wrap;">
+                        <div>
+                            <strong>{{ row.plantilla.nombre }}</strong>
+                            <span class="admin2-chip">v{{ row.plantilla.version }}</span>
+                            {% if row.plantilla.activa %}
+                                <span style="display: inline-block; padding: 0.15rem 0.55rem; border-radius: 999px; background: #d1fae5; color: #065f46; font-size: 0.75rem; font-weight: 600;">Activa</span>
+                            {% else %}
+                                <span style="display: inline-block; padding: 0.15rem 0.55rem; border-radius: 999px; background: #f1f5f9; color: #475569; font-size: 0.75rem; font-weight: 600;">Inactiva</span>
+                            {% endif %}
+                            <p style="margin: 0.35rem 0 0; font-size: 0.84rem; color: #475569;">
+                                Alcance: <strong>{{ row.plantilla.alcance_label }}</strong> ·
+                                {% if row.inspeccion %}
+                                    {{ row.inspeccion.validos|length }} marcadores válidos
+                                    {% if row.inspeccion.tiene_logo %}· Logo ✓{% endif %}
+                                    {% if row.inspeccion.tiene_tabla_activos %}· Tabla equipos ✓{% endif %}
+                                {% endif %}
+                            </p>
+                            {% if row.inspeccion and row.inspeccion.desconocidos %}
+                                <p style="margin: 0.25rem 0 0; font-size: 0.8rem; color: #b45309;">
+                                    Marcadores no reconocidos: {{ row.inspeccion.desconocidos|join:", " }}
+                                </p>
+                            {% endif %}
+                        </div>
+
+                        <form method="post" action="{% url 'admin2-convenio-plantilla-estado' row.plantilla.pk %}">
+                            {% csrf_token %}
+                            <button type="submit" class="admin2-button is-secondary">
+                                {% if row.plantilla.activa %}Desactivar{% else %}Activar{% endif %}
+                            </button>
+                        </form>
+                    </div>
+
+                    <form
+                        method="get"
+                        action="{% url 'admin2-convenio-probar-pdf' row.plantilla.pk %}"
+                        target="_blank"
+                        style="margin-top: 0.85rem; padding-top: 0.75rem; border-top: 1px dashed #e2e8f0; display: flex; align-items: center; gap: 0.5rem; flex-wrap: wrap;"
+                    >
+                        <select name="empresa" class="admin2-input" style="max-width: 240px;">
+                            {% for emp in empresas_activas %}
+                                <option value="{{ emp.pk }}" {% if row.plantilla.empresa_id == emp.pk %}selected{% endif %}>
+                                    {{ emp.nombre }} ({{ emp.pais.codigo|default:"-" }})
+                                </option>
+                            {% endfor %}
+                        </select>
+                        <button type="submit" class="admin2-button is-primary">Probar PDF</button>
+                    </form>
+                </article>
+                {% endfor %}
+            </div>
+        {% else %}
+            <p style="color: #64748b; font-size: 0.9rem;">
+                Aún no has subido ninguna plantilla .docx. Puedes descargar la <strong>plantilla base (.docx)</strong> arriba, ajustarla en Word y subirla aquí.
+            </p>
+        {% endif %}
+    </section>
+</div>
+
+<!-- Bloque 3: Guía de marcadores disponibles -->
+<section class="admin2-panel">
+    <div class="admin2-sectionhead">
+        <div>
+            <p class="admin2-sectionhead__eyebrow">Referencia rápida</p>
+            <h2>Marcadores disponibles para tus plantillas Word (.docx)</h2>
+        </div>
+    </div>
+
+    {% for categoria, items in marcadores_por_categoria %}
+        <h3 style="margin: 1rem 0 0.5rem; font-size: 0.92rem; color: #0f172a;">{{ categoria }}</h3>
+        <div class="admin2-tablewrap" style="margin-bottom: 1rem;">
+            <table class="admin2-table">
+                <thead>
+                    <tr>
+                        <th style="width: 280px;">Marcador a colocar en Word</th>
+                        <th>Descripción</th>
+                        <th style="width: 260px;">Ejemplo de resultado</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for m in items %}
+                    <tr>
+                        <td><code>{{ m.tag }}</code></td>
+                        <td>{{ m.desc }}</td>
+                        <td style="color: #475569;">{{ m.ejemplo }}</td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+    {% endfor %}
+</section>
+{% endblock %}

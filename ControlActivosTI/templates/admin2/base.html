@@ -50,8 +50,8 @@
                         {% for item in admin2_scroll_sections %}
                             <a
                                 href="{{ item.url }}"
-                                class="admin2-nav__link admin2-nav__link--anchor {% if forloop.first %}is-active{% endif %}"
-                                data-admin2-anchor-link
+                                class="admin2-nav__link {% if item.is_anchor %}admin2-nav__link--anchor{% endif %} {% if item.is_active %}is-active{% endif %}"
+                                {% if item.is_anchor %}data-admin2-anchor-link{% endif %}
                             >
                                 <span class="admin2-nav__pill">{{ item.icon_label }}</span>
                                 <span>{{ item.label }}</span>

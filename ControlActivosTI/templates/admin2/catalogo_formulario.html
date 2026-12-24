@@ -32,8 +32,17 @@
         </div>
 
         <div class="admin2-formwrap">
-            <form method="post" class="admin2-form">
+            <form method="post" enctype="multipart/form-data" class="admin2-form">
                 {% csrf_token %}
+
+                {% if form.instance.pk and form.instance.logo %}
+                    <div class="admin2-field">
+                        <label>Logo actual</label>
+                        <div style="padding: 0.75rem; border: 1px solid #cbd5e1; border-radius: 0.75rem; background: #fff; display: inline-block;">
+                            <img src="{{ form.instance.logo.url }}" alt="Logo de {{ form.instance.nombre }}" style="max-height: 64px; max-width: 220px; object-fit: contain;">
+                        </div>
+                    </div>
+                {% endif %}
 
                 {% for field in form %}
                     <div class="admin2-field">
