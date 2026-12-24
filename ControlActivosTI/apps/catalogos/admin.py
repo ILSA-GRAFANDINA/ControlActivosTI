@@ -153,8 +153,8 @@ class CargoAdmin(admin.ModelAdmin):
 class EmpresaAdmin(PaisScopeAdminMixin, admin.ModelAdmin):
     pais_lookup = "pais"
     pais_field_name = "pais"
-    list_display = ("nombre", "razon_social", "ruc", "pais", "modo_acta_entrega", "activo", "created_at")
-    search_fields = ("nombre", "razon_social", "ruc", "representante_legal")
+    list_display = ("nombre", "pais", "modo_acta_entrega", "activo", "created_at")
+    search_fields = ("nombre",)
     list_filter = ("pais", "modo_acta_entrega", "activo")
 
     def get_readonly_fields(self, request, obj=None):

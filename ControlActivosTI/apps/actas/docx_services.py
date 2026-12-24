@@ -35,58 +35,46 @@ MESES_ES = (
 )
 
 MARCADORES_CONVENIO = (
-    # Empresa / Empleador
-    ("Empresa / Empleador", "empresa_logo", "Inserta el logo corporativo de la empresa.", "(Imagen)"),
-    ("Empresa / Empleador", "empresa_nombre", "Nombre comercial de la empresa.", "ILSA"),
-    ("Empresa / Empleador", "empresa_razon_social", "Razón social legal completa.", "Industrias Lácteas S.A."),
-    ("Empresa / Empleador", "empresa_ruc", "RUC / Identificación tributaria.", "0990012345001"),
-    ("Empresa / Empleador", "empresa_direccion", "Dirección matriz de la empresa.", "Av. Principal Km 5.5"),
-    ("Empresa / Empleador", "empresa_ciudad", "Ciudad de la empresa.", "Guayaquil"),
-    ("Empresa / Empleador", "empresa_telefono", "Teléfono corporativo.", "+593 4 200-0000"),
-    ("Empresa / Empleador", "empresa_representante", "Nombre del representante legal / empleador.", "Ing. María Gómez"),
-    ("Empresa / Empleador", "empresa_cargo_representante", "Cargo del representante legal.", "Gerente General"),
-    ("Empresa / Empleador", "empresa_doc_representante", "Cédula / DNI del representante legal.", "0912345678"),
-    ("Empresa / Empleador", "empresa_partida_electronica", "Partida Electrónica N° (poderes legales).", "12345678"),
-    ("Empresa / Empleador", "empresa_oficina_registral", "Registro Público / Oficina Registral.", "Registro de Personas Jurídicas de Lima"),
+    # Logo y empresa
+    ("Logo y empresa", "empresa_logo", "Inserta el logo corporativo subido en la empresa.", "(Imagen)"),
+    ("Logo y empresa", "empresa_nombre", "Nombre de la empresa.", "CARTAVIO"),
     # Colaborador
     ("Colaborador", "colaborador_nombre", "Nombre completo del colaborador.", "Carlos Pérez López"),
     ("Colaborador", "colaborador_nombres", "Nombres del colaborador.", "Carlos"),
     ("Colaborador", "colaborador_apellidos", "Apellidos del colaborador.", "Pérez López"),
-    ("Colaborador", "colaborador_cedula", "Cédula (EC) o DNI (PE) del colaborador.", "0987654321"),
+    ("Colaborador", "colaborador_cedula", "Cédula (EC) o DNI (PE) del colaborador.", "45678912"),
     ("Colaborador", "colaborador_direccion", "Dirección domiciliaria del colaborador.", "Av. Primavera 123, Surco"),
-    ("Colaborador", "colaborador_fecha_ingreso", "Fecha de ingreso del colaborador (DD/MM/YYYY).", "15/01/2026"),
-    ("Colaborador", "colaborador_fecha_ingreso_larga", "Fecha de ingreso escrita en texto.", "15 de enero de 2026"),
+    ("Colaborador", "colaborador_fecha_ingreso", "Fecha de ingreso (DD/MM/YYYY).", "15/01/2026"),
+    ("Colaborador", "colaborador_fecha_ingreso_larga", "Fecha de ingreso en texto.", "15 de enero de 2026"),
     ("Colaborador", "colaborador_correo", "Correo corporativo del colaborador.", "cperez@empresa.com"),
     ("Colaborador", "colaborador_cargo", "Cargo del colaborador.", "Analista de Sistemas"),
     ("Colaborador", "colaborador_area", "Área o departamento.", "TIC's"),
-    ("Colaborador", "colaborador_ubicacion", "Sede o ubicación del colaborador.", "Matriz Guayaquil"),
+    ("Colaborador", "colaborador_ubicacion", "Sede o ubicación de trabajo.", "Lima"),
     ("Colaborador", "colaborador_ceco", "Centro de costo asignado.", "CECO-TI-01"),
-    # Asignación y fechas
-    ("Asignación", "codigo_asignacion", "Código oficial de la asignación.", "ASG-2026-00042"),
-    ("Asignación", "fecha_entrega", "Fecha de entrega (DD/MM/YYYY).", "22/12/2026"),
-    ("Asignación", "fecha_entrega_larga", "Fecha en formato legal escrito.", "22 de diciembre de 2026"),
-    ("Asignación", "fecha_entrega_dia", "Día numérico de la fecha de entrega.", "22"),
-    ("Asignación", "fecha_entrega_mes", "Mes en letras de la fecha de entrega.", "diciembre"),
-    ("Asignación", "fecha_entrega_anio", "Año de la fecha de entrega.", "2026"),
-    ("Asignación", "pais_nombre", "País de la empresa.", "Ecuador"),
-    ("Asignación", "moneda_simbolo", "Símbolo de moneda ($ o S/).", "$"),
-    ("Asignación", "total_activos", "Cantidad total de equipos entregados.", "2"),
-    ("Asignación", "valor_total_activos", "Suma del valor de los equipos entregados.", "$1,550.00"),
-    ("Asignación", "observaciones_asignacion", "Observaciones generales de la asignación.", "Entrega inicial"),
-    ("Asignación", "usuario_entrega", "Responsable de TI que entrega.", "Juan Villacrés"),
-    ("Asignación", "cargo_usuario_entrega", "Cargo del responsable de TI.", "Soporte TI"),
+    # Entrega y fechas
+    ("Entrega y fechas", "codigo_asignacion", "Código oficial de la asignación.", "ASG-2026-00042"),
+    ("Entrega y fechas", "fecha_entrega", "Fecha de entrega (DD/MM/YYYY).", "24/12/2026"),
+    ("Entrega y fechas", "fecha_entrega_larga", "Fecha escrita en texto.", "24 de diciembre de 2026"),
+    ("Entrega y fechas", "fecha_entrega_dia", "Día numérico de la entrega.", "24"),
+    ("Entrega y fechas", "fecha_entrega_mes", "Mes en letras de la entrega.", "diciembre"),
+    ("Entrega y fechas", "fecha_entrega_anio", "Año de la entrega.", "2026"),
+    ("Entrega y fechas", "total_activos", "Cantidad de equipos entregados.", "2"),
+    ("Entrega y fechas", "valor_total_activos", "Suma del valor de los equipos.", "$1,550.00"),
+    ("Entrega y fechas", "observaciones_asignacion", "Observaciones de la asignación.", "Entrega inicial"),
+    ("Entrega y fechas", "usuario_entrega", "Responsable de TI que entrega.", "Juan Villacrés"),
+    ("Entrega y fechas", "cargo_usuario_entrega", "Cargo del responsable de TI.", "Soporte TI"),
     # Tabla repetible de equipos
-    ("Tabla de equipos (fila repetible)", "activo_item", "Número correlativo (1, 2, 3...).", "1"),
-    ("Tabla de equipos (fila repetible)", "activo_codigo", "Código interno del activo.", "LP-00012"),
-    ("Tabla de equipos (fila repetible)", "activo_tipo", "Tipo de activo.", "Laptop"),
-    ("Tabla de equipos (fila repetible)", "activo_marca", "Marca del equipo.", "Dell"),
-    ("Tabla de equipos (fila repetible)", "activo_modelo", "Modelo del equipo.", "Latitude 5440"),
-    ("Tabla de equipos (fila repetible)", "activo_serie", "Número de serie.", "SN-5440-001"),
-    ("Tabla de equipos (fila repetible)", "activo_codigo_sap", "Código SAP (si aplica).", "SAP-10025"),
-    ("Tabla de equipos (fila repetible)", "activo_estado", "Estado operativo del equipo.", "Asignado"),
-    ("Tabla de equipos (fila repetible)", "activo_valor", "Valor formateado con moneda del país.", "$1,250.00"),
-    ("Tabla de equipos (fila repetible)", "activo_caracteristicas", "Resumen de hardware/atributos.", "Core i7 · 16 GB · 512 GB SSD"),
-    ("Tabla de equipos (fila repetible)", "activo_observaciones", "Observaciones del equipo/titularidad.", "Incluye cargador original"),
+    ("Equipos asignados (fila dinámica)", "activo_item", "Número correlativo (1, 2, 3...).", "1"),
+    ("Equipos asignados (fila dinámica)", "activo_codigo", "Código interno del activo.", "LP-00012"),
+    ("Equipos asignados (fila dinámica)", "activo_tipo", "Tipo de equipo o accesorio.", "Laptop"),
+    ("Equipos asignados (fila dinámica)", "activo_marca", "Marca del equipo.", "Dell"),
+    ("Equipos asignados (fila dinámica)", "activo_modelo", "Modelo del equipo.", "Latitude 5440"),
+    ("Equipos asignados (fila dinámica)", "activo_serie", "Número de serie.", "SN-5440-001"),
+    ("Equipos asignados (fila dinámica)", "activo_codigo_sap", "Código SAP (si aplica).", "SAP-10025"),
+    ("Equipos asignados (fila dinámica)", "activo_estado", "Estado operativo del equipo.", "Asignado"),
+    ("Equipos asignados (fila dinámica)", "activo_valor", "Valor con moneda del país.", "$1,250.00"),
+    ("Equipos asignados (fila dinámica)", "activo_caracteristicas", "Resumen de hardware/atributos.", "Core i7 · 16 GB · 512 GB SSD"),
+    ("Equipos asignados (fila dinámica)", "activo_observaciones", "Observaciones del equipo.", "Incluye cargador original"),
 )
 
 CLAVES_MARCADORES_VALIDOS = {item[1] for item in MARCADORES_CONVENIO}
@@ -387,20 +375,6 @@ def _construir_contexto_empresa(empresa) -> tuple[dict, str, bytes | None]:
     simbolo = getattr(pais, "moneda_simbolo", "$") if pais is not None else "$"
     ctx = {
         "empresa_nombre": _texto(getattr(empresa, "nombre", None)),
-        "empresa_razon_social": _texto(
-            getattr(empresa, "razon_social_visible", None) or getattr(empresa, "nombre", None)
-        ),
-        "empresa_ruc": _texto(getattr(empresa, "ruc", None)),
-        "empresa_direccion": _texto(getattr(empresa, "direccion", None)),
-        "empresa_ciudad": _texto(getattr(empresa, "ciudad", None)),
-        "empresa_telefono": _texto(getattr(empresa, "telefono", None)),
-        "empresa_representante": _texto(getattr(empresa, "representante_legal", None)),
-        "empresa_cargo_representante": _texto(getattr(empresa, "cargo_representante", None)),
-        "empresa_doc_representante": _texto(getattr(empresa, "documento_representante", None)),
-        "empresa_partida_electronica": _texto(getattr(empresa, "partida_electronica", None)),
-        "empresa_oficina_registral": _texto(getattr(empresa, "oficina_registral", None)),
-        "pais_nombre": _texto(getattr(pais, "nombre", None), default="Ecuador"),
-        "moneda_simbolo": simbolo,
     }
     return ctx, simbolo, _read_logo_bytes(empresa)
 
@@ -548,7 +522,7 @@ def generar_convenio_prueba_pdf(plantilla: PlantillaConvenio, empresa) -> bytes:
         "colaborador_correo": "ana.perez@empresa.com",
         "colaborador_cargo": "Analista de Operaciones",
         "colaborador_area": "Tecnología de la Información",
-        "colaborador_ubicacion": empresa_ctx["empresa_ciudad"],
+        "colaborador_ubicacion": "Sede Principal",
         "colaborador_ceco": "CECO-PRUEBA-01",
         "codigo_asignacion": "ASG-PRUEBA-0001",
         "fecha_entrega": hoy.strftime("%d/%m/%Y"),
@@ -626,36 +600,32 @@ def generar_plantilla_base_docx() -> bytes:
 
     doc.add_paragraph("")
 
-    # Introducción con datos del empleador y colaborador
+    # Introducción (el texto legal del empleador se redacta fijo en el Word de cada empresa)
     intro = doc.add_paragraph()
     intro.add_run(
-        "En la ciudad de {{ empresa_ciudad }}, a los {{ fecha_entrega_larga }}, comparecen por una parte "
-    )
-    r_emp = intro.add_run("{{ empresa_razon_social }}")
-    r_emp.bold = True
-    intro.add_run(
-        ", con RUC {{ empresa_ruc }}, domiciliada en {{ empresa_direccion }}, representada legalmente por "
-        "{{ empresa_representante }} ({{ empresa_cargo_representante }}), en adelante EL EMPLEADOR; y por otra parte "
+        "Conste por el presente documento el Convenio de Entrega de Equipos suscrito el {{ fecha_entrega_larga }} "
+        "entre {{ empresa_nombre }} (EL EMPLEADOR) y "
     )
     r_col = intro.add_run("{{ colaborador_nombre }}")
     r_col.bold = True
     intro.add_run(
-        ", portador(a) del documento {{ colaborador_cedula }}, quien desempeña el cargo de {{ colaborador_cargo }} "
+        ", identificado(a) con documento {{ colaborador_cedula }}, con domicilio en {{ colaborador_direccion }}, "
+        "quien ingresó el {{ colaborador_fecha_ingreso_larga }} y se desempeña en el cargo de {{ colaborador_cargo }} "
         "en el área de {{ colaborador_area }} (CECO: {{ colaborador_ceco }}), en adelante EL COLABORADOR."
     )
 
     h_emp = doc.add_paragraph()
-    r_he = h_emp.add_run("1. DATOS GENERALES")
+    r_he = h_emp.add_run("1. DATOS DEL COLABORADOR")
     r_he.bold = True
     r_he.font.size = Pt(10.5)
 
     info_table = doc.add_table(rows=4, cols=2)
     info_table.style = "Table Grid"
     datos_resumen = (
-        ("Empleador / Razón social", "{{ empresa_razon_social }} (RUC: {{ empresa_ruc }})"),
         ("Colaborador / Documento", "{{ colaborador_nombre }} · {{ colaborador_cedula }}"),
         ("Cargo / Área / Correo", "{{ colaborador_cargo }} · {{ colaborador_area }} · {{ colaborador_correo }}"),
-        ("Ubicación / Fecha entrega", "{{ colaborador_ubicacion }} · {{ fecha_entrega }}"),
+        ("Domicilio / Fecha ingreso", "{{ colaborador_direccion }} · {{ colaborador_fecha_ingreso }}"),
+        ("Sede / Fecha entrega", "{{ colaborador_ubicacion }} · {{ fecha_entrega }}"),
     )
     for idx, (label, val) in enumerate(datos_resumen):
         p_l = info_table.rows[idx].cells[0].paragraphs[0]

@@ -104,47 +104,6 @@ class Empresa(models.Model):
         blank=True,
     )
     nombre = models.CharField(max_length=100)
-    razon_social = models.CharField(
-        "Razón social",
-        max_length=180,
-        blank=True,
-        help_text="Nombre legal completo para convenios y actas. Si se deja vacío se usa el nombre.",
-    )
-    ruc = models.CharField(
-        "RUC / Identificación tributaria",
-        max_length=20,
-        blank=True,
-    )
-    direccion = models.CharField("Dirección", max_length=255, blank=True)
-    ciudad = models.CharField("Ciudad", max_length=100, blank=True)
-    telefono = models.CharField("Teléfono", max_length=40, blank=True)
-    representante_legal = models.CharField(
-        "Representante legal / Empleador",
-        max_length=150,
-        blank=True,
-    )
-    cargo_representante = models.CharField(
-        "Cargo del representante",
-        max_length=120,
-        blank=True,
-    )
-    documento_representante = models.CharField(
-        "Cédula / DNI representante",
-        max_length=30,
-        blank=True,
-    )
-    partida_electronica = models.CharField(
-        "Partida Electrónica N°",
-        max_length=60,
-        blank=True,
-        help_text="Opcional (ej. convenios Perú: número de Partida Electrónica donde constan poderes).",
-    )
-    oficina_registral = models.CharField(
-        "Registro Público / Oficina Registral",
-        max_length=150,
-        blank=True,
-        help_text="Opcional (ej. Registro de Personas Jurídicas de Lima).",
-    )
     logo = models.ImageField(
         "Logo corporativo",
         upload_to="empresas/logos/",
@@ -175,23 +134,8 @@ class Empresa(models.Model):
             )
         ]
 
-    @property
-    def razon_social_visible(self):
-        return (self.razon_social or "").strip() or self.nombre
-
     def clean(self):
         super().clean()
-        self.ruc = (self.ruc or "").strip()
-        if self.ruc and self.pais_id:
-            longitud = self.pais.longitud_ruc
-            if not re.fullmatch(rf"\d{{{longitud}}}", self.ruc):
-                raise ValidationError(
-                    {
-                        "ruc": (
-                            f"El RUC de {self.pais.nombre} debe tener exactamente {longitud} dígitos."
-                        )
-                    }
-                )
         if self.logo:
             size = getattr(self.logo, "size", 0) or 0
             if size > 2 * 1024 * 1024:

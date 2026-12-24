@@ -6,29 +6,37 @@
         Descargar plantilla base (.docx)
     </a>
     <a href="{% url 'admin2-catalogo-lista' 'empresas' %}" class="admin2-button is-primary">
-        Editar empresas y logos
+        Subir logos de empresas
     </a>
 </div>
 {% endblock %}
 
 {% block admin2_content %}
-<!-- Hero / Estado del conversor PDF -->
+<!-- Hero / Estado -->
 <section class="admin2-panel admin2-panel--hero">
     <div class="admin2-hero admin2-hero--module">
         <div>
-            <p class="admin2-hero__label">Exclusivo Administrador Global</p>
-            <h2>Formato de Convenios de Entrega</h2>
+            <p class="admin2-hero__label">
+                {% if es_admin_global %}Administrador Global{% else %}País asignado: {{ pais_usuario.nombre }} ({{ pais_usuario.codigo }}){% endif %}
+            </p>
+            <h2>Convenios de Entrega (.docx → .pdf)</h2>
             <p class="admin2-hero__copy">
-                Activa el nuevo modelo de <strong>Convenio Word (.docx → .pdf)</strong> de forma global, por país o por empresa,
-                sube tus formatos legales editables y prueba el resultado con el logo y los datos reales de cada empresa.
-                Las actas de devolución/recepción conservan su flujo actual.
+                Sube el convenio Word (.docx) ya redactado con los datos fijos de tu empresa y deja como marcadores
+                únicamente el <strong>logo</strong>, los <strong>datos del colaborador</strong>, la <strong>fecha</strong> y la <strong>tabla de equipos</strong>.
+                Las actas de devolución conservan su flujo actual.
             </p>
         </div>
 
         <div class="admin2-module-stats">
             <article class="admin2-module-stats__card">
-                <span>Modo global por defecto</span>
-                <strong>{% if config_actas.usar_convenio_entrega_pdf %}Convenio PDF{% else %}Excel clásico{% endif %}</strong>
+                <span>{% if es_admin_global %}Modo global{% else %}Alcance activo{% endif %}</span>
+                <strong>
+                    {% if es_admin_global %}
+                        {% if config_actas.usar_convenio_entrega_pdf %}Convenio PDF{% else %}Excel clásico{% endif %}
+                    {% else %}
+                        {{ pais_usuario.nombre }} ({{ pais_usuario.codigo }})
+                    {% endif %}
+                </strong>
             </article>
             <article class="admin2-module-stats__card">
                 <span>Conversor PDF</span>
@@ -46,15 +54,16 @@
 </section>
 {% endif %}
 
-<!-- Bloque 1: Check global + Overrides por País y Empresa -->
+<!-- Bloque 1: Política de formato (Editable para Admin Global; solo lectura para Admin de País) -->
 <section class="admin2-panel">
     <div class="admin2-sectionhead">
         <div>
-            <p class="admin2-sectionhead__eyebrow">Paso 1 · Política de generación</p>
-            <h2>Excel clásico vs. Convenio PDF (Global → País → Empresa)</h2>
+            <p class="admin2-sectionhead__eyebrow">Paso 1 · Formato de actas de entrega</p>
+            <h2>{% if es_admin_global %}Excel clásico vs. Convenio PDF (Global → País → Empresa){% else %}Estado de empresas en {{ pais_usuario.nombre }}{% endif %}</h2>
         </div>
     </div>
 
+    {% if es_admin_global %}
     <form method="post" class="admin2-form">
         {% csrf_token %}
         <input type="hidden" name="accion" value="guardar_modos">
@@ -67,14 +76,14 @@
                     class="admin2-checkbox"
                     {% if config_actas.usar_convenio_entrega_pdf %}checked{% endif %}
                 >
-                <span>Usar nuevo Convenio PDF (.docx → .pdf) como formato por defecto en todo el sistema</span>
+                <span>Usar Convenio PDF (.docx → .pdf) como formato por defecto</span>
             </label>
             <p style="margin: 0.4rem 0 0 1.85rem; font-size: 0.85rem; color: #475569;">
-                Si lo dejas desmarcado, el sistema sigue trabajando con el modelo Excel clásico salvo en los países o empresas donde elijas <strong>Convenio Word (.docx → .pdf)</strong> abajo.
+                Si lo dejas desmarcado, se usa el modelo Excel clásico salvo en los países o empresas donde elijas <strong>Convenio Word (.docx → .pdf)</strong>.
             </p>
         </div>
 
-        <h3 style="margin: 0 0 0.6rem; font-size: 0.95rem; color: #334155;">Configuración por País</h3>
+        <h3 style="margin: 0 0 0.6rem; font-size: 0.95rem; color: #334155;">Por País</h3>
         <div class="admin2-tablewrap" style="margin-bottom: 1.5rem;">
             <table class="admin2-table">
                 <thead>
@@ -102,48 +111,40 @@
             </table>
         </div>
 
-        <h3 style="margin: 0 0 0.6rem; font-size: 0.95rem; color: #334155;">Configuración por Empresa (Logo y datos del empleador)</h3>
+        <h3 style="margin: 0 0 0.6rem; font-size: 0.95rem; color: #334155;">Por Empresa</h3>
         <div class="admin2-tablewrap" style="margin-bottom: 1.25rem;">
             <table class="admin2-table">
                 <thead>
                     <tr>
                         <th>Empresa</th>
                         <th>País</th>
-                        <th>Logo / RUC</th>
-                        <th>Override empresa</th>
+                        <th>Logo</th>
+                        <th>Override</th>
                         <th>Modo efectivo</th>
-                        <th>Plantilla .docx resuelta</th>
+                        <th>Plantilla .docx</th>
                         <th>Acción</th>
                     </tr>
                 </thead>
                 <tbody>
                     {% for item in empresas_rows %}
                     <tr>
-                        <td>
-                            <strong>{{ item.empresa.nombre }}</strong>
-                            {% if item.empresa.razon_social %}
-                                <br><small style="color: #64748b;">{{ item.empresa.razon_social }}</small>
-                            {% endif %}
-                        </td>
+                        <td><strong>{{ item.empresa.nombre }}</strong></td>
                         <td>{{ item.empresa.pais.codigo|default:"-" }}</td>
                         <td>
                             {% if item.tiene_logo %}
-                                <span style="color: #047857; font-weight: 600;">Logo OK</span>
+                                <span style="color: #047857; font-weight: 600;">Cargado</span>
                             {% else %}
                                 <span style="color: #b45309;">Sin logo</span>
                             {% endif %}
-                            · RUC: {{ item.empresa.ruc|default:"-" }}
                         </td>
                         <td>
-                            <select name="empresa_modo_{{ item.empresa.pk }}" class="admin2-input" style="max-width: 250px;">
+                            <select name="empresa_modo_{{ item.empresa.pk }}" class="admin2-input" style="max-width: 240px;">
                                 {% for val, label in modos_choices %}
                                 <option value="{{ val }}" {% if item.empresa.modo_acta_entrega == val %}selected{% endif %}>{{ label }}</option>
                                 {% endfor %}
                             </select>
                         </td>
-                        <td>
-                            <strong>{{ item.modo_efectivo_label }}</strong>
-                        </td>
+                        <td><strong>{{ item.modo_efectivo_label }}</strong></td>
                         <td>
                             {% if item.plantilla_resuelta %}
                                 {{ item.plantilla_resuelta.nombre }} (v{{ item.plantilla_resuelta.version }})
@@ -151,9 +152,7 @@
                                 <span style="color: #b91c1c;">Sin plantilla activa</span>
                             {% endif %}
                         </td>
-                        <td>
-                            <a href="{{ item.editar_url }}" class="admin2-chip">Editar datos / logo</a>
-                        </td>
+                        <td><a href="{{ item.editar_url }}" class="admin2-chip">Logo</a></td>
                     </tr>
                     {% endfor %}
                 </tbody>
@@ -164,6 +163,44 @@
             <button type="submit" class="admin2-button is-primary">Guardar configuración de formatos</button>
         </div>
     </form>
+    {% else %}
+    <div class="admin2-tablewrap">
+        <table class="admin2-table">
+            <thead>
+                <tr>
+                    <th>Empresa</th>
+                    <th>Logo</th>
+                    <th>Formato activo</th>
+                    <th>Plantilla .docx aplicada</th>
+                    <th>Acción</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for item in empresas_rows %}
+                <tr>
+                    <td><strong>{{ item.empresa.nombre }}</strong></td>
+                    <td>
+                        {% if item.tiene_logo %}
+                            <span style="color: #047857; font-weight: 600;">Cargado</span>
+                        {% else %}
+                            <span style="color: #b45309;">Sin logo</span>
+                        {% endif %}
+                    </td>
+                    <td><strong>{{ item.modo_efectivo_label }}</strong></td>
+                    <td>
+                        {% if item.plantilla_resuelta %}
+                            {{ item.plantilla_resuelta.nombre }} (v{{ item.plantilla_resuelta.version }})
+                        {% else %}
+                            <span style="color: #b91c1c;">Sin plantilla activa</span>
+                        {% endif %}
+                    </td>
+                    <td><a href="{{ item.editar_url }}" class="admin2-chip">Editar logo</a></td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+    {% endif %}
 </section>
 
 <!-- Bloque 2: Subir y administrar plantillas .docx -->
@@ -172,9 +209,15 @@
         <div class="admin2-sectionhead">
             <div>
                 <p class="admin2-sectionhead__eyebrow">Paso 2 · Plantillas Word</p>
-                <h2>Subir nueva plantilla de convenio (.docx)</h2>
+                <h2>Subir plantilla de convenio (.docx)</h2>
             </div>
         </div>
+
+        {% if not es_admin_global and pais_usuario %}
+        <div style="padding: 0.75rem 1rem; border-radius: 0.75rem; background: #ecfeff; border: 1px solid #a5f3fc; color: #155e75; font-size: 0.88rem; margin-bottom: 1rem;">
+            La plantilla se asignará automáticamente a <strong>{{ pais_usuario.nombre }} ({{ pais_usuario.codigo }})</strong>.
+        </div>
+        {% endif %}
 
         <form method="post" enctype="multipart/form-data" class="admin2-form">
             {% csrf_token %}
@@ -263,18 +306,18 @@
             </div>
         {% else %}
             <p style="color: #64748b; font-size: 0.9rem;">
-                Aún no has subido ninguna plantilla .docx. Puedes descargar la <strong>plantilla base (.docx)</strong> arriba, ajustarla en Word y subirla aquí.
+                Aún no hay plantillas .docx cargadas en este alcance. Descarga la plantilla base o sube el convenio Word de tu empresa.
             </p>
         {% endif %}
     </section>
 </div>
 
-<!-- Bloque 3: Guía de marcadores disponibles -->
+<!-- Bloque 3: Guía corta de marcadores -->
 <section class="admin2-panel">
     <div class="admin2-sectionhead">
         <div>
             <p class="admin2-sectionhead__eyebrow">Referencia rápida</p>
-            <h2>Marcadores disponibles para tus plantillas Word (.docx)</h2>
+            <h2>Marcadores esenciales para tus plantillas Word (.docx)</h2>
         </div>
     </div>
 
@@ -284,9 +327,9 @@
             <table class="admin2-table">
                 <thead>
                     <tr>
-                        <th style="width: 280px;">Marcador a colocar en Word</th>
+                        <th style="width: 280px;">Marcador en Word</th>
                         <th>Descripción</th>
-                        <th style="width: 260px;">Ejemplo de resultado</th>
+                        <th style="width: 240px;">Ejemplo</th>
                     </tr>
                 </thead>
                 <tbody>

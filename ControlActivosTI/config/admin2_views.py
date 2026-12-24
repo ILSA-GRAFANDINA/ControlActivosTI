@@ -92,19 +92,9 @@ CATALOG_CONFIG = {
         "model": Empresa,
         "title": "Empresas",
         "singular": "Empresa",
-        "description": "Empresas del grupo con logo y datos legales del empleador para convenios y actas.",
+        "description": "Empresas del grupo y su logo corporativo para convenios y actas.",
         "fields": [
             "nombre",
-            "razon_social",
-            "ruc",
-            "direccion",
-            "ciudad",
-            "telefono",
-            "representante_legal",
-            "cargo_representante",
-            "documento_representante",
-            "partida_electronica",
-            "oficina_registral",
             "logo",
             "modo_acta_entrega",
             "descripcion",
@@ -223,10 +213,9 @@ ADMIN2_MODULES = [
     {
         "slug": "convenios",
         "title": "Convenios y Actas",
-        "description": "Controla el formato Excel vs. Convenio PDF y gestiona plantillas Word (.docx).",
+        "description": "Gestiona plantillas Word (.docx) de convenios y el formato de entrega.",
         "icon_label": "CV",
         "eyebrow": "Documentos",
-        "global_admin_only": True,
     },
 ]
 
@@ -370,16 +359,15 @@ class Admin2BaseContextMixin:
                 "is_active": False,
             },
         ]
-        if self._es_admin_global():
-            sections.append(
-                {
-                    "label": "Convenios y Actas",
-                    "url": reverse("admin2-convenios"),
-                    "icon_label": "CV",
-                    "is_anchor": False,
-                    "is_active": active_slug == "convenios",
-                }
-            )
+        sections.append(
+            {
+                "label": "Convenios y Actas",
+                "url": reverse("admin2-convenios"),
+                "icon_label": "CV",
+                "is_anchor": False,
+                "is_active": active_slug == "convenios",
+            }
+        )
         return sections
 
     def get_context_data(self, **kwargs):
@@ -429,11 +417,8 @@ class Admin2HomeView(Admin2AccessMixin, Admin2BaseContextMixin, TemplateView):
             {"label": "Usuarios", "url": reverse("admin:auth_user_changelist")},
             {"label": "Activos", "url": get_admin_changelist_url(Activo)},
             {"label": "Asignaciones", "url": get_admin_changelist_url(Asignacion)},
+            {"label": "Convenios y Actas", "url": reverse("admin2-convenios")},
         ]
-        if self._es_admin_global():
-            context["accesos_rapidos"].append(
-                {"label": "Convenios y Actas", "url": reverse("admin2-convenios")}
-            )
 
         context["admin_groups"] = [
             {
@@ -606,17 +591,16 @@ class Admin2HomeView(Admin2AccessMixin, Admin2BaseContextMixin, TemplateView):
                 ],
             },
         ]
-        if self._es_admin_global():
-            context["admin_groups"][-1]["items"].append(
-                {
-                    "eyebrow": "Documentos",
-                    "title": "Convenios y Actas",
-                    "description": "Alterna entre Excel clásico y Convenio PDF (.docx), sube plantillas y prueba logos.",
-                    "url": reverse("admin2-convenios"),
-                    "meta_label": "Plantillas activas",
-                    "meta_value": PlantillaConvenio.objects.filter(activa=True).count(),
-                }
-            )
+        context["admin_groups"][-1]["items"].append(
+            {
+                "eyebrow": "Documentos",
+                "title": "Convenios y Actas",
+                "description": "Sube plantillas Word (.docx), gestiona logos y prueba convenios en PDF.",
+                "url": reverse("admin2-convenios"),
+                "meta_label": "Plantillas activas",
+                "meta_value": PlantillaConvenio.objects.filter(activa=True).count(),
+            }
+        )
         context["admin2_scroll_sections"] = self.get_home_nav_sections(on_home=True)
         context["admin_support_links"] = [
             {
@@ -1745,16 +1729,29 @@ class PlantillaConvenioUploadForm(forms.ModelForm):
             "notas": forms.Textarea(attrs={"rows": 2, "class": "admin2-textarea"}),
         }
 
-    def __init__(self, *args, **kwargs):
+    def __init__(self, *args, pais_usuario=None, **kwargs):
+        self.pais_usuario = pais_usuario
         super().__init__(*args, **kwargs)
-        self.fields["pais"].queryset = Pais.objects.filter(activo=True).order_by("nombre")
-        self.fields["pais"].required = False
-        self.fields["pais"].empty_label = "— Global (todos los países) —"
-        self.fields["empresa"].queryset = (
-            Empresa.objects.select_related("pais").filter(activo=True).order_by("pais__nombre", "nombre")
-        )
+        if pais_usuario is not None:
+            self.fields.pop("pais", None)
+            self.fields["empresa"].queryset = (
+                Empresa.objects.select_related("pais")
+                .filter(pais=pais_usuario, activo=True)
+                .order_by("nombre")
+            )
+            self.fields["empresa"].empty_label = f"— Todas las empresas de {pais_usuario.nombre} —"
+        else:
+            self.fields["pais"].queryset = Pais.objects.filter(activo=True).order_by("nombre")
+            self.fields["pais"].required = False
+            self.fields["pais"].empty_label = "— Global (todos los países) —"
+            self.fields["empresa"].queryset = (
+                Empresa.objects.select_related("pais")
+                .filter(activo=True)
+                .order_by("pais__nombre", "nombre")
+            )
+            self.fields["empresa"].empty_label = "— Aplica a todas las empresas del alcance —"
+
         self.fields["empresa"].required = False
-        self.fields["empresa"].empty_label = "— Aplica a todas las empresas del alcance —"
         for name, field in self.fields.items():
             if isinstance(field.widget, forms.CheckboxInput):
                 field.widget.attrs.update({"class": "admin2-checkbox"})
@@ -1775,19 +1772,36 @@ class PlantillaConvenioUploadForm(forms.ModelForm):
         return archivo
 
 
-class Admin2ConveniosView(Admin2GlobalOnlyMixin, Admin2BaseContextMixin, TemplateView):
-    """Panel exclusivo de Admin Global para configurar Excel vs. Convenio PDF y subir plantillas .docx."""
+def _plantillas_convenio_para_usuario(user):
+    qs = PlantillaConvenio.objects.select_related("pais", "empresa", "uploaded_by").filter(
+        tipo=ActaEntrega.TipoActa.ENTREGA
+    )
+    pais = get_user_pais(user)
+    if pais is not None:
+        qs = qs.filter(Q(pais=pais) | Q(empresa__pais=pais))
+    return qs
+
+
+class Admin2ConveniosView(Admin2AccessMixin, Admin2BaseContextMixin, TemplateView):
+    """Panel de Convenios y Actas: Admin Global controla formatos/países; Admin de País sube plantillas de su país."""
 
     template_name = "admin2/convenios.html"
     page_title = "Convenios y Actas"
-    page_subtitle = "Control del formato de entrega (Excel clásico vs. Convenio PDF) y plantillas .docx"
+    page_subtitle = "Plantillas Word (.docx → .pdf), logos de empresa y control de formato"
 
     def _build_context(self, upload_form=None):
+        es_global = self._es_admin_global()
+        pais_usuario = get_user_pais(self.request.user)
         config = ConfiguracionActas.obtener()
-        paises = list(Pais.objects.filter(activo=True).order_by("nombre"))
-        empresas = list(
-            Empresa.objects.select_related("pais").order_by("pais__nombre", "nombre")
-        )
+
+        paises_qs = Pais.objects.filter(activo=True).order_by("nombre")
+        empresas_qs = Empresa.objects.select_related("pais").order_by("pais__nombre", "nombre")
+        if pais_usuario is not None:
+            paises_qs = paises_qs.filter(pk=pais_usuario.pk)
+            empresas_qs = empresas_qs.filter(pais=pais_usuario)
+
+        paises = list(paises_qs)
+        empresas = list(empresas_qs)
         empresas_rows = []
         for emp in empresas:
             modo_efectivo = resolver_modo_acta_entrega(emp)
@@ -1797,7 +1811,9 @@ class Admin2ConveniosView(Admin2GlobalOnlyMixin, Admin2BaseContextMixin, Templat
                     "empresa": emp,
                     "modo_efectivo": modo_efectivo,
                     "modo_efectivo_label": (
-                        "Convenio PDF" if modo_efectivo == ModoActaEntrega.CONVENIO_PDF else "Excel clásico"
+                        "Convenio PDF"
+                        if modo_efectivo == ModoActaEntrega.CONVENIO_PDF
+                        else "Excel clásico"
                     ),
                     "plantilla_resuelta": plantilla_resuelta,
                     "tiene_logo": bool(emp.logo),
@@ -1806,9 +1822,9 @@ class Admin2ConveniosView(Admin2GlobalOnlyMixin, Admin2BaseContextMixin, Templat
             )
 
         plantillas_raw = list(
-            PlantillaConvenio.objects.select_related("pais", "empresa", "uploaded_by")
-            .filter(tipo=ActaEntrega.TipoActa.ENTREGA)
-            .order_by("-activa", "-updated_at", "-id")
+            _plantillas_convenio_para_usuario(self.request.user).order_by(
+                "-activa", "-updated_at", "-id"
+            )
         )
         plantillas_rows = []
         for pl in plantillas_raw:
@@ -1827,7 +1843,9 @@ class Admin2ConveniosView(Admin2GlobalOnlyMixin, Admin2BaseContextMixin, Templat
             if cat not in cat_map:
                 cat_map[cat] = []
                 marcadores_por_categoria.append((cat, cat_map[cat]))
-            cat_map[cat].append({"clave": clave, "tag": f"{{{{ {clave} }}}}", "desc": desc, "ejemplo": ejemplo})
+            cat_map[cat].append(
+                {"clave": clave, "tag": f"{{{{ {clave} }}}}", "desc": desc, "ejemplo": ejemplo}
+            )
 
         context = super().get_context_data()
         context["admin2_scroll_sections"] = self.get_home_nav_sections(
@@ -1837,6 +1855,8 @@ class Admin2ConveniosView(Admin2GlobalOnlyMixin, Admin2BaseContextMixin, Templat
         context["admin2_sidebar_shortcuts"] = []
         context.update(
             {
+                "es_admin_global": es_global,
+                "pais_usuario": pais_usuario,
                 "config_actas": config,
                 "backend_pdf": detectar_backend_pdf(),
                 "modos_choices": ModoActaEntrega.choices,
@@ -1844,7 +1864,8 @@ class Admin2ConveniosView(Admin2GlobalOnlyMixin, Admin2BaseContextMixin, Templat
                 "empresas_rows": empresas_rows,
                 "empresas_activas": [e for e in empresas if e.activo],
                 "plantillas_rows": plantillas_rows,
-                "upload_form": upload_form or PlantillaConvenioUploadForm(),
+                "upload_form": upload_form
+                or PlantillaConvenioUploadForm(pais_usuario=pais_usuario),
                 "marcadores_por_categoria": marcadores_por_categoria,
             }
         )
@@ -1856,6 +1877,10 @@ class Admin2ConveniosView(Admin2GlobalOnlyMixin, Admin2BaseContextMixin, Templat
     def post(self, request, *args, **kwargs):
         accion = (request.POST.get("accion") or "").strip()
         if accion == "guardar_modos":
+            if not self._es_admin_global():
+                from django.core.exceptions import PermissionDenied
+
+                raise PermissionDenied("Solo el Administrador Global puede cambiar el formato de actas.")
             return self._handle_guardar_modos(request)
         if accion == "subir_plantilla":
             return self._handle_subir_plantilla(request)
@@ -1911,13 +1936,21 @@ class Admin2ConveniosView(Admin2GlobalOnlyMixin, Admin2BaseContextMixin, Templat
         return redirect("admin2-convenios")
 
     def _handle_subir_plantilla(self, request):
-        form = PlantillaConvenioUploadForm(request.POST, request.FILES)
+        pais_usuario = get_user_pais(request.user)
+        form = PlantillaConvenioUploadForm(
+            request.POST, request.FILES, pais_usuario=pais_usuario
+        )
         if not form.is_valid():
             messages.error(request, "Revisa los errores del formulario de plantilla .docx.")
             return self.render_to_response(self._build_context(upload_form=form))
 
         plantilla = form.save(commit=False)
         plantilla.tipo = ActaEntrega.TipoActa.ENTREGA
+        if pais_usuario is not None:
+            plantilla.pais = pais_usuario
+            if plantilla.empresa_id and plantilla.empresa.pais_id != pais_usuario.pk:
+                messages.error(request, "La empresa seleccionada no pertenece a tu país.")
+                return redirect("admin2-convenios")
         plantilla.uploaded_by = request.user
         plantilla.full_clean()
         plantilla.save()
@@ -1953,7 +1986,7 @@ class Admin2ConveniosView(Admin2GlobalOnlyMixin, Admin2BaseContextMixin, Templat
         return redirect("admin2-convenios")
 
 
-class Admin2ConvenioPlantillaBaseView(Admin2GlobalOnlyMixin, View):
+class Admin2ConvenioPlantillaBaseView(Admin2AccessMixin, View):
     """Descarga una plantilla Word (.docx) modelo lista para personalizar."""
 
     def get(self, request, *args, **kwargs):
@@ -1966,11 +1999,11 @@ class Admin2ConvenioPlantillaBaseView(Admin2GlobalOnlyMixin, View):
         return response
 
 
-class Admin2ConvenioTogglePlantillaView(Admin2GlobalOnlyMixin, View):
-    """Activa o desactiva una plantilla de convenio existente."""
+class Admin2ConvenioTogglePlantillaView(Admin2AccessMixin, View):
+    """Activa o desactiva una plantilla de convenio (respetando alcance del país)."""
 
     def post(self, request, pk, *args, **kwargs):
-        plantilla = get_object_or_404(PlantillaConvenio, pk=pk)
+        plantilla = get_object_or_404(_plantillas_convenio_para_usuario(request.user), pk=pk)
         plantilla.activa = not plantilla.activa
         plantilla.save(update_fields=["activa", "updated_at"])
         estado_txt = "activada" if plantilla.activa else "desactivada"
@@ -1985,22 +2018,27 @@ class Admin2ConvenioTogglePlantillaView(Admin2GlobalOnlyMixin, View):
         return redirect("admin2-convenios")
 
 
-class Admin2ConvenioProbarPdfView(Admin2GlobalOnlyMixin, View):
-    """Genera y descarga un PDF de prueba combinando la plantilla .docx con una empresa real."""
+class Admin2ConvenioProbarPdfView(Admin2AccessMixin, View):
+    """Genera y descarga un PDF de prueba combinando la plantilla .docx con una empresa del alcance."""
 
     def get(self, request, pk, *args, **kwargs):
-        plantilla = get_object_or_404(PlantillaConvenio, pk=pk)
+        plantilla = get_object_or_404(_plantillas_convenio_para_usuario(request.user), pk=pk)
+        pais_usuario = get_user_pais(request.user)
+        empresas_qs = Empresa.objects.select_related("pais").filter(activo=True)
+        if pais_usuario is not None:
+            empresas_qs = empresas_qs.filter(pais=pais_usuario)
+
         empresa_id = (request.GET.get("empresa") or "").strip()
         empresa = None
         if empresa_id.isdigit():
-            empresa = Empresa.objects.select_related("pais").filter(pk=int(empresa_id)).first()
+            empresa = empresas_qs.filter(pk=int(empresa_id)).first()
         if empresa is None:
             empresa = (
-                plantilla.empresa
-                or Empresa.objects.select_related("pais").filter(activo=True).order_by("nombre").first()
+                (plantilla.empresa if plantilla.empresa_id and (pais_usuario is None or plantilla.empresa.pais_id == pais_usuario.pk) else None)
+                or empresas_qs.order_by("nombre").first()
             )
         if empresa is None:
-            messages.error(request, "Crea al menos una empresa activa para probar el PDF.")
+            messages.error(request, "Crea al menos una empresa activa en tu país para probar el PDF.")
             return redirect("admin2-convenios")
 
         try:

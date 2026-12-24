@@ -43,7 +43,9 @@ class ConfiguracionActasAdmin(AdminGlobalOnlyMixin, admin.ModelAdmin):
 
 
 @admin.register(PlantillaConvenio)
-class PlantillaConvenioAdmin(AdminGlobalOnlyMixin, admin.ModelAdmin):
+class PlantillaConvenioAdmin(PaisScopeAdminMixin, admin.ModelAdmin):
+    pais_lookup = "pais"
+    pais_field_name = "pais"
     list_display = ("nombre", "tipo", "version", "pais", "empresa", "activa", "updated_at")
     list_filter = ("tipo", "activa", "pais")
     search_fields = ("nombre", "version", "empresa__nombre", "pais__nombre")
