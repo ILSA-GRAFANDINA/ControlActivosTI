@@ -66,6 +66,8 @@ pg_dump -Fc -d controlactivos > /opt/controlactivosti/backups/pre_release_$(date
 
 # 2. Instalar dependencias actualizadas (incluye msal, qrcode, openpyxl, pypdf, python-docx)
 pip install -r requirements.txt
+# En Ubuntu Server, instalar LibreOffice headless para conversión automática Convenio .docx -> .pdf:
+# sudo apt install -y libreoffice-writer-nogui fonts-liberation fonts-dejavu
 
 # 3. Validación de configuración y migraciones
 python manage.py check --deploy
