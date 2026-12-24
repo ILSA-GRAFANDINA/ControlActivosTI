@@ -22,7 +22,9 @@ from openpyxl.utils import get_column_letter, range_boundaries
 from PIL import Image, ImageOps
 
 from apps.activos.attribute_services import instantanea_activo
+from apps.catalogos.models import ModoActaEntrega
 
+from .docx_services import generar_convenio_entrega_pdf, resolver_modo_acta_entrega
 from .models import ActaEntrega
 
 logger = logging.getLogger("controlactivos")
@@ -68,7 +70,7 @@ def _texto(valor, default="-"):
     return valor or default
 
 
-def _nombre_archivo(asignacion, tipo, devolucion=None):
+def _nombre_archivo(asignacion, tipo, devolucion=None, extension="xlsx"):
     codigo = asignacion.codigo_asignacion or f"ASG-{asignacion.pk}"
     if devolucion:
         codigo_devolucion = devolucion.codigo_devolucion or f"DEV-{devolucion.pk}"
@@ -77,6 +79,8 @@ def _nombre_archivo(asignacion, tipo, devolucion=None):
         )
         fecha = devolucion.fecha_devolucion.strftime("%Y-%m-%d")
         return f"Acta_Recepcion_{colaborador}_{fecha}_{codigo_devolucion}.xlsx"
+    if extension == "pdf":
+        return f"Convenio_Entrega_{codigo}.pdf"
     return f"acta_entrega_{codigo}.xlsx"
 
 
@@ -797,13 +801,22 @@ def generar_o_actualizar_acta(
     if not forzar and existente and existente.emitida and existente.archivo:
         return existente
 
+    meta_convenio = {"formato": "XLSX"}
+    version_plantilla = "2.0"
     if tipo == TIPO_ENTREGA and devolucion is None:
-        contenido = generar_acta_asignacion(asignacion)
+        modo_entrega = resolver_modo_acta_entrega(asignacion.colaborador.empresa)
+        if modo_entrega == ModoActaEntrega.CONVENIO_PDF:
+            contenido, meta_convenio = generar_convenio_entrega_pdf(asignacion)
+            nombre_archivo = _nombre_archivo(asignacion, tipo, devolucion=None, extension="pdf")
+            version_plantilla = f"PDF-{meta_convenio['plantilla_version']}"[:20]
+        else:
+            contenido = generar_acta_asignacion(asignacion)
+            nombre_archivo = _nombre_archivo(asignacion, tipo, devolucion=None, extension="xlsx")
     elif tipo == TIPO_RECEPCION and devolucion is not None:
         contenido = generar_acta_recepcion(devolucion)
+        nombre_archivo = _nombre_archivo(asignacion, tipo, devolucion=devolucion)
     else:
         raise ValueError("La recepcion requiere una devolucion y la entrega no debe asociarla.")
-    nombre_archivo = _nombre_archivo(asignacion, tipo, devolucion=devolucion)
 
     acta, _ = ActaEntrega.objects.get_or_create(
         **filtros,
@@ -811,6 +824,7 @@ def generar_o_actualizar_acta(
     )
     acta.usuario_generador = usuario
     acta.nombre_archivo = nombre_archivo
+    acta.version_plantilla = version_plantilla
     if tipo == TIPO_RECEPCION and devolucion is not None:
         activos_instantanea = [
             instantanea_activo(detalle.detalle_asignacion.activo)
@@ -833,6 +847,8 @@ def generar_o_actualizar_acta(
         ]
     acta.instantanea_datos = {
         "tipo": tipo,
+        "formato": meta_convenio.get("formato", "XLSX"),
+        "plantilla_convenio": meta_convenio.get("plantilla_nombre"),
         "asignacion": asignacion.codigo_asignacion,
         "devolucion": devolucion.codigo_devolucion if devolucion else None,
         "colaborador": asignacion.nombre_colaborador_completo,

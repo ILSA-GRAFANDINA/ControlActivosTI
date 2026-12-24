@@ -12,10 +12,16 @@ from .models import ActaEntrega
 logger = logging.getLogger("controlactivos")
 XLSX_CONTENT_TYPE = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
 DOCX_CONTENT_TYPE = "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
+PDF_CONTENT_TYPE = "application/pdf"
 
 
 def _content_type_acta(nombre):
-    return DOCX_CONTENT_TYPE if Path(nombre).suffix.lower() == ".docx" else XLSX_CONTENT_TYPE
+    suffix = Path(nombre).suffix.lower()
+    if suffix == ".pdf":
+        return PDF_CONTENT_TYPE
+    if suffix == ".docx":
+        return DOCX_CONTENT_TYPE
+    return XLSX_CONTENT_TYPE
 
 
 class DescargarActaPorAsignacionView(LoginRequiredMixin, PermissionRequiredMixin, View):
